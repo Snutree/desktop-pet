@@ -61,6 +61,7 @@ export function setRetentionEnabled(enabled: boolean): void {
 /** 默认快捷键（与 hotkeys 模块保持一致） */
 export const DEFAULT_HOTKEY_SCREENSHOT = 'CommandOrControl+Shift+S'
 export const DEFAULT_HOTKEY_PANEL = 'CommandOrControl+Shift+V'
+export const DEFAULT_HOTKEY_PROMPT = 'CommandOrControl+Shift+P'
 
 export function getAllSettings(): AppSettings {
   return {
@@ -71,6 +72,7 @@ export function getAllSettings(): AppSettings {
     auto_start: (getSetting('auto_start') ?? 'false') === 'true',
     hotkey_screenshot: getSetting('hotkey.screenshot') ?? DEFAULT_HOTKEY_SCREENSHOT,
     hotkey_panel: getSetting('hotkey.panel') ?? DEFAULT_HOTKEY_PANEL,
+    hotkey_prompt: getSetting('hotkey.prompt') ?? DEFAULT_HOTKEY_PROMPT,
     export_format: getSetting('export_format') === 'pdf' ? 'pdf' : 'html'
   }
 }

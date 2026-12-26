@@ -12,11 +12,13 @@ import {
   petApiObj,
   panelApi,
   launcherApi,
+  promptApi,
   type ClipboardPlusApi,
   type VaultApi,
   type PetApi,
   type PanelApi,
-  type LauncherApi
+  type LauncherApi,
+  type PromptApi
 } from './api-common'
 
 contextBridge.exposeInMainWorld('clipboardPlus', clipboardPlusApi)
@@ -24,5 +26,6 @@ contextBridge.exposeInMainWorld('vaultApi', vaultApiObj)
 contextBridge.exposeInMainWorld('pet', petApiObj)
 contextBridge.exposeInMainWorld('panelApi', panelApi)
 contextBridge.exposeInMainWorld('launcherApi', launcherApi)
+contextBridge.exposeInMainWorld('promptApi', promptApi)
 
-export type { ClipboardPlusApi, VaultApi, PetApi, PanelApi, LauncherApi }
+export type { ClipboardPlusApi, VaultApi, PetApi, PanelApi, LauncherApi, PromptApi }

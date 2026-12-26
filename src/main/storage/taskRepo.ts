@@ -80,7 +80,10 @@ export function removeTaskStatus(id: number): { ok: boolean; error?: string } {
   if (all.length <= 1) return { ok: false, error: '至少保留一个状态' }
   const fallback = all.find((s) => s.id !== id)!
   const tx = db.transaction((): void => {
-    db.prepare('UPDATE tasks SET status_id = ? WHERE status_id = ?').run(fallback.id, id)
+    db.prepare('UPDATE tasks SET status_id = ?, rev = rev + 1 WHERE status_id = ?').run(
+      fallback.id,
+      id
+    )
     db.prepare('DELETE FROM task_statuses WHERE id = ?').run(id)
   })
   tx()
@@ -172,7 +175,7 @@ export function updateTask(id: number, patch: Partial<TaskInput>): TaskRecord | 
 
   if (sets.length > 0) {
     push('updated_at', Date.now())
-    db.prepare(`UPDATE tasks SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id)
+    db.prepare(`UPDATE tasks SET ${sets.join(', ')}, rev = rev + 1 WHERE id = ?`).run(...vals, id)
   }
   return getTaskById(id) ?? null
 }
@@ -191,7 +194,11 @@ export function setTaskStatus(id: number, statusId: number, note?: string): Task
   if (!status) return null
   const now = Date.now()
   const tx = db.transaction((): void => {
-    db.prepare('UPDATE tasks SET status_id = ?, updated_at = ? WHERE id = ?').run(statusId, now, id)
+    db.prepare('UPDATE tasks SET status_id = ?, rev = rev + 1, updated_at = ? WHERE id = ?').run(
+      statusId,
+      now,
+      id
+    )
     db.prepare(
       'INSERT INTO task_progress_logs (task_id, note, status_id, created_at) VALUES (?, ?, ?, ?)'
     ).run(id, note ?? '', statusId, now)

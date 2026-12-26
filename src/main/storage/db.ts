@@ -8,11 +8,12 @@ import { app } from 'electron'
 import path from 'node:path'
 import fs from 'node:fs'
 import Database from 'better-sqlite3'
+import { seedPromptData } from '../prompts/seed'
 
 let db: Database.Database | null = null
 
 /** 当前程序支持的最新 schema 版本 */
-const LATEST_SCHEMA_VERSION = 6
+const LATEST_SCHEMA_VERSION = 9
 
 /** 数据根目录：%APPDATA%/clipboard-plus（与独立版共用，保留旧数据） */
 export function getDataRoot(): string {
@@ -48,6 +49,7 @@ CREATE TABLE IF NOT EXISTS clip_history (
 );
 CREATE INDEX IF NOT EXISTS idx_clip_created ON clip_history (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_clip_hash     ON clip_history (content_hash);
+CREATE INDEX IF NOT EXISTS idx_clip_hash_created ON clip_history (content_hash, created_at);
 CREATE INDEX IF NOT EXISTS idx_clip_fav      ON clip_history (is_favorite, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS favorites (
@@ -115,7 +117,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   due_date      INTEGER,
   status_id     INTEGER NOT NULL REFERENCES task_statuses (id),
   created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
+  updated_at    INTEGER NOT NULL,
+  rev           INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_task_status  ON tasks (status_id, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_task_updated ON tasks (updated_at DESC);
@@ -128,6 +131,41 @@ CREATE TABLE IF NOT EXISTS task_progress_logs (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tpl_task ON task_progress_logs (task_id, created_at DESC);
+
+-- AI 接入（MCP）客户端：Token 只存 SHA-256 哈希；权限按客户端单独授予
+CREATE TABLE IF NOT EXISTS mcp_clients (
+  id          TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  token_hash  TEXT NOT NULL UNIQUE,
+  scopes_json TEXT NOT NULL DEFAULT '[]',
+  created_at  INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+
+-- MCP 调用审计：只记录动作摘要，绝不记录密码 / 剪贴板内容
+CREATE TABLE IF NOT EXISTS mcp_audit (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_id   TEXT NOT NULL,
+  client_name TEXT NOT NULL,
+  tool        TEXT NOT NULL,
+  request_id  TEXT,
+  ok          INTEGER NOT NULL,
+  summary     TEXT NOT NULL DEFAULT '',
+  created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_audit_created ON mcp_audit (created_at DESC);
+
+-- 写工具幂等结果（同一客户端 + request_id 重试返回原结果，不重复执行）
+CREATE TABLE IF NOT EXISTS mcp_idempotency (
+  client_id   TEXT NOT NULL,
+  request_id  TEXT NOT NULL,
+  tool        TEXT NOT NULL,
+  args_hash   TEXT NOT NULL,
+  result_json TEXT NOT NULL,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (client_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_idem_created ON mcp_idempotency (created_at DESC);
 
 -- 启动中心（v6）：分组 + 启动项
 CREATE TABLE IF NOT EXISTS launcher_groups (
@@ -154,6 +192,87 @@ CREATE TABLE IF NOT EXISTS launcher_entries (
   updated_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_launcher_group ON launcher_entries (group_id, sort_order);
+
+-- 模板库（v7）
+CREATE TABLE IF NOT EXISTS prompt_categories (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT    NOT NULL UNIQUE,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prompt_templates (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  title           TEXT    NOT NULL,
+  description     TEXT,
+  category_id     INTEGER REFERENCES prompt_categories (id) ON DELETE SET NULL,
+  tags_json       TEXT    NOT NULL DEFAULT '[]',
+  content         TEXT    NOT NULL,
+  variables_json  TEXT    NOT NULL DEFAULT '[]',
+  format          TEXT    NOT NULL DEFAULT 'markdown' CHECK (format IN ('markdown','text')),
+  empty_mode      TEXT    NOT NULL DEFAULT 'placeholder'
+                          CHECK (empty_mode IN ('placeholder','keep','remove')),
+  is_favorite     INTEGER NOT NULL DEFAULT 0,
+  sort_order      INTEGER NOT NULL DEFAULT 0,
+  use_count       INTEGER NOT NULL DEFAULT 0,
+  last_used_at    INTEGER,
+  current_version INTEGER NOT NULL DEFAULT 1,
+  source          TEXT    NOT NULL DEFAULT 'user'
+                          CHECK (source IN ('builtin','user','imported')),
+  builtin_key     TEXT    UNIQUE,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_cat  ON prompt_templates (category_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_prompt_used ON prompt_templates (is_favorite, last_used_at DESC);
+
+CREATE TABLE IF NOT EXISTS prompt_template_versions (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  template_id     INTEGER NOT NULL REFERENCES prompt_templates (id) ON DELETE CASCADE,
+  version         INTEGER NOT NULL,
+  title           TEXT    NOT NULL,
+  content         TEXT    NOT NULL,
+  variables_json  TEXT    NOT NULL DEFAULT '[]',
+  format          TEXT    NOT NULL DEFAULT 'markdown',
+  empty_mode      TEXT    NOT NULL DEFAULT 'placeholder',
+  content_hash    TEXT    NOT NULL,
+  note            TEXT,
+  rating          INTEGER,
+  is_pinned       INTEGER NOT NULL DEFAULT 0,
+  created_at      INTEGER NOT NULL,
+  UNIQUE (template_id, version)
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_ver ON prompt_template_versions (template_id, version DESC);
+
+CREATE TABLE IF NOT EXISTS prompt_snippets (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  key         TEXT    NOT NULL UNIQUE,
+  title       TEXT    NOT NULL,
+  category    TEXT,
+  content     TEXT    NOT NULL,
+  tags_json   TEXT    NOT NULL DEFAULT '[]',
+  builtin_key TEXT    UNIQUE,
+  use_count   INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_prompt_snip_cat ON prompt_snippets (category, title);
+
+CREATE TABLE IF NOT EXISTS prompt_fill_state (
+  template_id INTEGER PRIMARY KEY REFERENCES prompt_templates (id) ON DELETE CASCADE,
+  values_json TEXT    NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS prompt_entities (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind        TEXT    NOT NULL CHECK (kind IN ('party','person','company')),
+  name        TEXT    NOT NULL,
+  fields_json TEXT    NOT NULL DEFAULT '{}',
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
 `
 
 /**
@@ -169,6 +288,8 @@ export function initDatabase(): Database.Database {
 
   db = new Database(getDbPath())
   db.pragma('journal_mode = WAL')
+  // MCP 与界面可能同时写库：短暂锁冲突时等待而不是立刻报错
+  db.pragma('busy_timeout = 5000')
   db.pragma('foreign_keys = ON')
 
   // 老库升级前先做一致性备份（VACUUM INTO 会包含 WAL 中已提交的数据）
@@ -179,6 +300,13 @@ export function initDatabase(): Database.Database {
 
   db.exec(SCHEMA_SQL)
   migrate(db)
+
+  // 模板库内置内容：幂等；用户改过的内置模板不覆盖
+  try {
+    seedPromptData(db)
+  } catch (err) {
+    console.warn('[db] 模板库内置内容写入失败（继续启动）：', err)
+  }
 
   return db
 }
@@ -232,6 +360,8 @@ function backupBeforeMigration(database: Database.Database, fromVersion: number)
  *        自动创建"默认收藏"目录，现有收藏全部归入）
  *  - v5：任务追踪（task_statuses + tasks + task_progress_logs；
  *        自动预置默认状态：待处理/进行中/已完成/已取消）
+ *  - v8：clip_history(content_hash, created_at) 复合索引，同日去重改走范围查询
+ *  - v9：tasks.rev 乐观锁版本号；MCP 客户端 / 审计 / 幂等表
  * 后续表结构变更时按版本递增追加迁移逻辑。
  */
 function migrate(database: Database.Database): void {
@@ -321,7 +451,25 @@ function migrate(database: Database.Database): void {
     }
     setSchemaVersion(database, '6')
   }
-  // 未来 v7：if (current < 7) { ... }
+  if (current < 7) {
+    // v7：模板库（分类 / 模板 / 版本 / 片段 / 填写缓存 / 双方档案）
+    database.exec(SCHEMA_SQL)
+    setSchemaVersion(database, '7')
+  }
+  if (current < 8) {
+    // v8：剪贴历史复合索引（同日去重的 content_hash + created_at 范围查询）
+    database.exec(SCHEMA_SQL)
+    setSchemaVersion(database, '8')
+  }
+  if (current < 9) {
+    // v9：任务乐观锁版本号 + MCP 接入表
+    database.exec(SCHEMA_SQL)
+    if (!columnExists(database, 'tasks', 'rev')) {
+      database.exec('ALTER TABLE tasks ADD COLUMN rev INTEGER NOT NULL DEFAULT 1')
+    }
+    setSchemaVersion(database, '9')
+  }
+  // 未来 v10：if (current < 10) { ... }
 }
 
 function setSchemaVersion(database: Database.Database, version: string): void {

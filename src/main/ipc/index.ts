@@ -12,6 +12,7 @@ import { showTestNotification } from '../notify/desktop'
 import { getVaultState } from '../vault/service'
 import {
   listClips,
+  listClipSummaries,
   deleteClip,
   clearClipsByDate,
   listClipsByDate,
@@ -71,6 +72,43 @@ import {
 } from '../storage/launcherRepo'
 import { getOrCreateIcon } from '../launcher/icon'
 import { runLauncherEntry } from '../launcher/runner'
+import {
+  listCategories as listPromptCategories,
+  addCategory as addPromptCategory,
+  renameCategory as renamePromptCategory,
+  removeCategory as removePromptCategory,
+  listTemplates as listPromptTemplates,
+  getTemplate as getPromptTemplate,
+  createTemplate as createPromptTemplate,
+  updateTemplate as updatePromptTemplate,
+  deleteTemplate as deletePromptTemplate,
+  duplicateTemplate as duplicatePromptTemplate,
+  toggleFavorite as togglePromptFavorite,
+  reorderTemplates as reorderPromptTemplates,
+  listVersions as listPromptVersions,
+  getVersion as getPromptVersion,
+  restoreVersion as restorePromptVersion,
+  rateVersion as ratePromptVersion,
+  getFillState as getPromptFillState,
+  saveFillState as savePromptFillState,
+  clearFillState as clearPromptFillState,
+  listSnippets as listPromptSnippets,
+  saveSnippet as savePromptSnippet,
+  deleteSnippet as deletePromptSnippet,
+  countSnippetRefs as countPromptSnippetRefs
+} from '../storage/promptRepo'
+import {
+  copyPromptResult,
+  getPromptSystemVariables,
+  resetPromptSeed
+} from '../prompts/service'
+import { exportPromptData, importPromptData } from '../prompts/transfer'
+import type {
+  PromptInput,
+  PromptListFilter,
+  PromptSnippetInput,
+  PromptVariable
+} from '../../shared/prompts/types'
 
 /** 注册全部 IPC handler（app ready 后调用一次） */
 export function registerIpcHandlers(): void {
@@ -79,6 +117,10 @@ export function registerIpcHandlers(): void {
 
   // 阶段 2：剪贴历史倒序查询（最新在前）
   ipcMain.handle('clipboard:list', (_event, limit?: number) => listClips(limit ?? 100))
+  // 历史列表摘要（text_content 仅前 201 字，避免大文本全量过 IPC）
+  ipcMain.handle('clipboard:listSummaries', (_event, limit?: number) =>
+    listClipSummaries(limit ?? 100)
+  )
 
   // 阶段 3：复制 / 删除 / 清空当日
   ipcMain.handle('clipboard:copy', (_event, id: number) => copyClipToClipboard(id))
@@ -310,6 +352,203 @@ export function registerIpcHandlers(): void {
     if (!entry) return { ok: false }
     shell.showItemInFolder(entry.file_path)
     return { ok: true }
+  })
+
+  // ── 模板库（v1.2）────────────────────────────────────────
+  const fail = (err: unknown): { ok: false; error: string } => ({
+    ok: false,
+    error: err instanceof Error ? err.message : String(err)
+  })
+
+  ipcMain.handle('prompt:categories:list', () => listPromptCategories())
+  ipcMain.handle('prompt:categories:add', (_event, name: string) => {
+    try {
+      return { ok: true, data: addPromptCategory(name) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:categories:rename', (_event, id: number, name: string) => {
+    try {
+      renamePromptCategory(id, name)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:categories:remove', (_event, id: number) => {
+    try {
+      removePromptCategory(id)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:list', (_event, filter: PromptListFilter) =>
+    listPromptTemplates(filter ?? {})
+  )
+  ipcMain.handle('prompt:get', (_event, id: number) => getPromptTemplate(id))
+  ipcMain.handle('prompt:create', (_event, input: PromptInput) => {
+    try {
+      return { ok: true, data: createPromptTemplate(input) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:update', (_event, id: number, input: PromptInput) => {
+    try {
+      return { ok: true, data: updatePromptTemplate(id, input) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:delete', (_event, id: number) => {
+    try {
+      deletePromptTemplate(id)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:duplicate', (_event, id: number) => {
+    try {
+      return { ok: true, data: duplicatePromptTemplate(id) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:favorite', (_event, id: number) => {
+    try {
+      return { ok: true, data: togglePromptFavorite(id) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:reorder', (_event, categoryId: number, orderedIds: number[]) => {
+    try {
+      reorderPromptTemplates(categoryId, orderedIds)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:versions:list', (_event, templateId: number) =>
+    listPromptVersions(templateId)
+  )
+  ipcMain.handle('prompt:versions:get', (_event, versionId: number) => getPromptVersion(versionId))
+  ipcMain.handle('prompt:versions:restore', (_event, versionId: number) => {
+    try {
+      return { ok: true, data: restorePromptVersion(versionId) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:versions:rate', (_event, versionId: number, rating: number, note?: string) => {
+    try {
+      ratePromptVersion(versionId, rating, note)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:fillState:get', (_event, templateId: number) =>
+    getPromptFillState(templateId)
+  )
+  ipcMain.handle(
+    'prompt:fillState:save',
+    (_event, templateId: number, values: Record<string, string | boolean>, variables: PromptVariable[]) => {
+      try {
+        savePromptFillState(templateId, values, variables ?? [])
+        return { ok: true }
+      } catch (err) {
+        return fail(err)
+      }
+    }
+  )
+  ipcMain.handle('prompt:fillState:clear', (_event, templateId: number) => {
+    try {
+      clearPromptFillState(templateId)
+      return { ok: true }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:snippets:list', () => listPromptSnippets())
+  ipcMain.handle('prompt:snippets:save', (_event, input: PromptSnippetInput) => {
+    try {
+      return { ok: true, data: savePromptSnippet(input) }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:snippets:delete', (_event, id: number) => {
+    try {
+      const result = deletePromptSnippet(id)
+      return result.deleted ? { ok: true } : { ok: false, error: result.message }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+  ipcMain.handle('prompt:snippets:refs', (_event, key: string) => countPromptSnippetRefs(key))
+
+  ipcMain.handle('prompt:systemVars', () => getPromptSystemVariables())
+  ipcMain.handle('prompt:copy', (_event, templateId: number, text: string) =>
+    copyPromptResult(templateId, text)
+  )
+  ipcMain.handle('prompt:seed:reset', () => {
+    try {
+      return { ok: true, data: resetPromptSeed() }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:export', async (event, ids?: number[]) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const date = new Date().toISOString().slice(0, 10)
+      const options: Electron.SaveDialogOptions = {
+        title: '导出模板库',
+        defaultPath: `灵犀模板-${date}.json`,
+        filters: [{ name: '灵犀模板包', extensions: ['json'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) return { ok: false, canceled: true }
+      const data = exportPromptData(ids)
+      fs.writeFileSync(result.filePath, JSON.stringify(data, null, 2), 'utf8')
+      return { ok: true, path: result.filePath, templates: data.templates.length, snippets: data.snippets.length }
+    } catch (err) {
+      return fail(err)
+    }
+  })
+
+  ipcMain.handle('prompt:import', async (event) => {
+    try {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      const options: Electron.OpenDialogOptions = {
+        title: '导入模板库',
+        properties: ['openFile'],
+        filters: [{ name: '灵犀模板包', extensions: ['json'] }]
+      }
+      const result = win
+        ? await dialog.showOpenDialog(win, options)
+        : await dialog.showOpenDialog(options)
+      if (result.canceled || !result.filePaths[0]) return { ok: false, canceled: true }
+      const file = result.filePaths[0]
+      const stat = fs.statSync(file)
+      if (stat.size > 10 * 1024 * 1024) throw new Error('模板包超过 10MB，已拒绝导入')
+      const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown
+      const imported = importPromptData(raw)
+      return { ok: true, ...imported }
+    } catch (err) {
+      return fail(err)
+    }
   })
 }
 

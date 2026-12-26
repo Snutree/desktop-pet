@@ -11,6 +11,19 @@ import type { ClipRecord, FavoriteRecord, FavoriteWithCategories, AppSettings, A
 import type { GenerateOptions } from '../main/vault/generator'
 import type { VaultEntry } from '../main/vault/database'
 import type { DataSource, HubMessage, PanelTab } from '../shared/datahub'
+import type { McpActionResult, McpCreateClientResult, McpScope, McpState } from '../shared/mcp'
+import type {
+  PromptCategory,
+  PromptInput,
+  PromptListFilter,
+  PromptSnippet,
+  PromptSnippetInput,
+  PromptTemplate,
+  PromptTemplateSummary,
+  PromptVariable,
+  PromptVersion,
+  PromptVersionSummary
+} from '../shared/prompts/types'
 
 // ── 剪贴板 ────────────────────────────────────────────────
 export const clipboardPlusApi = {
@@ -24,6 +37,10 @@ export const clipboardPlusApi = {
   /** 倒序查询剪贴历史（最新在前） */
   listClips: (limit?: number): Promise<ClipRecord[]> =>
     ipcRenderer.invoke('clipboard:list', limit ?? 100),
+
+  /** 倒序查询历史列表摘要（text_content 只含前 201 字预览） */
+  listClipSummaries: (limit?: number): Promise<ClipRecord[]> =>
+    ipcRenderer.invoke('clipboard:listSummaries', limit ?? 100),
 
   /** 将历史记录写回系统剪贴板 */
   copyClip: (id: number): Promise<boolean> => ipcRenderer.invoke('clipboard:copy', id),
@@ -144,9 +161,9 @@ export const clipboardPlusApi = {
   /** 一次性读取全部设置 */
   getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:getAll'),
 
-  /** 更新快捷键（先试注册、冲突回滚），kind: 'screenshot' | 'panel' */
+  /** 更新快捷键（先试注册、冲突回滚），kind: 'screenshot' | 'panel' | 'prompt' */
   updateHotkey: (
-    kind: 'screenshot' | 'panel',
+    kind: 'screenshot' | 'panel' | 'prompt',
     accelerator: string
   ): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke('hotkey:update', kind, accelerator),
@@ -296,6 +313,98 @@ export const launcherApi = {
 }
 export type LauncherApi = typeof launcherApi
 
+// ── 模板库（v1.2）─────────────────────────────────────────
+export const promptApi = {
+  listCategories: (): Promise<PromptCategory[]> => ipcRenderer.invoke('prompt:categories:list'),
+  addCategory: (name: string): Promise<{ ok: boolean; data?: PromptCategory; error?: string }> =>
+    ipcRenderer.invoke('prompt:categories:add', name),
+  renameCategory: (id: number, name: string): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('prompt:categories:rename', id, name),
+  removeCategory: (id: number): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('prompt:categories:remove', id),
+
+  list: (filter: PromptListFilter = {}): Promise<PromptTemplateSummary[]> =>
+    ipcRenderer.invoke('prompt:list', filter),
+  get: (id: number): Promise<PromptTemplate | null> => ipcRenderer.invoke('prompt:get', id),
+  create: (input: PromptInput): Promise<{ ok: boolean; data?: PromptTemplate; error?: string }> =>
+    ipcRenderer.invoke('prompt:create', input),
+  update: (
+    id: number,
+    input: PromptInput
+  ): Promise<{ ok: boolean; data?: PromptTemplate; error?: string }> =>
+    ipcRenderer.invoke('prompt:update', id, input),
+  delete: (id: number): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('prompt:delete', id),
+  duplicate: (id: number): Promise<{ ok: boolean; data?: PromptTemplate; error?: string }> =>
+    ipcRenderer.invoke('prompt:duplicate', id),
+  toggleFavorite: (id: number): Promise<{ ok: boolean; data?: number; error?: string }> =>
+    ipcRenderer.invoke('prompt:favorite', id),
+  reorder: (categoryId: number, orderedIds: number[]): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('prompt:reorder', categoryId, orderedIds),
+
+  listVersions: (templateId: number): Promise<PromptVersionSummary[]> =>
+    ipcRenderer.invoke('prompt:versions:list', templateId),
+  getVersion: (versionId: number): Promise<PromptVersion | null> =>
+    ipcRenderer.invoke('prompt:versions:get', versionId),
+  restoreVersion: (
+    versionId: number
+  ): Promise<{ ok: boolean; data?: PromptTemplate; error?: string }> =>
+    ipcRenderer.invoke('prompt:versions:restore', versionId),
+  rateVersion: (
+    versionId: number,
+    rating: number,
+    note?: string
+  ): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('prompt:versions:rate', versionId, rating, note),
+
+  getFillState: (templateId: number): Promise<Record<string, string | boolean>> =>
+    ipcRenderer.invoke('prompt:fillState:get', templateId),
+  saveFillState: (
+    templateId: number,
+    values: Record<string, string | boolean>,
+    variables: PromptVariable[]
+  ): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('prompt:fillState:save', templateId, values, variables),
+  clearFillState: (templateId: number): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke('prompt:fillState:clear', templateId),
+
+  listSnippets: (): Promise<PromptSnippet[]> => ipcRenderer.invoke('prompt:snippets:list'),
+  saveSnippet: (
+    input: PromptSnippetInput
+  ): Promise<{ ok: boolean; data?: PromptSnippet; error?: string }> =>
+    ipcRenderer.invoke('prompt:snippets:save', input),
+  deleteSnippet: (id: number): Promise<{ ok: boolean; error?: string }> =>
+    ipcRenderer.invoke('prompt:snippets:delete', id),
+  snippetRefs: (key: string): Promise<number> => ipcRenderer.invoke('prompt:snippets:refs', key),
+
+  getSystemVars: (): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('prompt:systemVars'),
+  copy: (templateId: number, text: string): Promise<{ ok: boolean; charCount: number }> =>
+    ipcRenderer.invoke('prompt:copy', templateId, text),
+  exportData: (ids?: number[]): Promise<{
+    ok: boolean
+    canceled?: boolean
+    path?: string
+    templates?: number
+    snippets?: number
+    error?: string
+  }> => ipcRenderer.invoke('prompt:export', ids),
+  importData: (): Promise<{
+    ok: boolean
+    canceled?: boolean
+    importedTemplates?: number
+    importedSnippets?: number
+    skipped?: number
+    error?: string
+  }> => ipcRenderer.invoke('prompt:import'),
+  resetSeed: (): Promise<{
+    ok: boolean
+    data?: { categories: number; templates: number; snippets: number }
+    error?: string
+  }> => ipcRenderer.invoke('prompt:seed:reset')
+}
+export type PromptApi = typeof promptApi
+
 // ── 宠物 ──────────────────────────────────────────────────
 export const petApiObj = {
   /** 是否启用桌宠（设置 pet.enabled，默认隐藏） */
@@ -424,6 +533,23 @@ export const panelApi = {
   listTaskLogs: (taskId: number): Promise<TaskProgressLog[]> =>
     ipcRenderer.invoke('task:logs', taskId),
   addTaskLog: (taskId: number, note: string): Promise<TaskProgressLog | null> =>
-    ipcRenderer.invoke('task:addLog', taskId, note)
+    ipcRenderer.invoke('task:addLog', taskId, note),
+
+  // ── AI 接入（MCP）────────────────────────────────────
+  mcpState: (): Promise<McpState> => ipcRenderer.invoke('mcp:state'),
+  mcpSetEnabled: (enabled: boolean): Promise<McpActionResult> =>
+    ipcRenderer.invoke('mcp:setEnabled', enabled),
+  mcpSetPort: (port: number): Promise<McpActionResult> =>
+    ipcRenderer.invoke('mcp:setPort', port),
+  mcpCreateClient: (name: string, scopes: McpScope[]): Promise<McpCreateClientResult> =>
+    ipcRenderer.invoke('mcp:createClient', name, scopes),
+  mcpUpdateScopes: (id: string, scopes: McpScope[]): Promise<McpActionResult> =>
+    ipcRenderer.invoke('mcp:updateScopes', id, scopes),
+  mcpRotateToken: (id: string): Promise<McpCreateClientResult> =>
+    ipcRenderer.invoke('mcp:rotateToken', id),
+  mcpDeleteClient: (id: string): Promise<McpActionResult> =>
+    ipcRenderer.invoke('mcp:deleteClient', id),
+  mcpClearAudit: (): Promise<McpActionResult> => ipcRenderer.invoke('mcp:clearAudit'),
+  mcpCopyText: (text: string): Promise<boolean> => ipcRenderer.invoke('mcp:copyText', text)
 }
 export type PanelApi = typeof panelApi

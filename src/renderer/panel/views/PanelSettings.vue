@@ -20,7 +20,7 @@ const toast = ref('')
 let toastTimer: number | undefined
 
 // 快捷键录制
-const recording = ref<null | 'screenshot' | 'panel'>(null)
+const recording = ref<null | 'screenshot' | 'panel' | 'prompt'>(null)
 const hint = ref('')
 
 // 剪贴板字段
@@ -29,6 +29,7 @@ const retentionEnabled = ref(true)
 const screenshotDir = ref('')
 const autoStart = ref(false)
 const exportFormat = ref<'html' | 'pdf'>('html')
+const promptCopyHistory = ref(true)
 
 function showToast(msg: string): void {
   toast.value = msg
@@ -58,15 +59,24 @@ async function reload(): Promise<void> {
     notifyEnabled.value = nv !== 'false'
     autoLockMinutes.value = vs.autoLockMinutes ?? 5
     petEnabled.value = await window.pet.getEnabled()
+    promptCopyHistory.value =
+      (await window.clipboardPlus.getSetting('prompt.copy_to_history')) !== 'false'
   } catch {
     // API 不可用
   }
 }
 
 // ── 快捷键录制 ──────────────────────────────────────────
-function displayAccel(kind: 'screenshot' | 'panel'): string {
-  const raw =
-    settings.value?.[kind === 'screenshot' ? 'hotkey_screenshot' : 'hotkey_panel'] ?? ''
+type HotkeyKind = 'screenshot' | 'panel' | 'prompt'
+
+function hotspotField(kind: HotkeyKind): 'hotkey_screenshot' | 'hotkey_panel' | 'hotkey_prompt' {
+  if (kind === 'screenshot') return 'hotkey_screenshot'
+  if (kind === 'panel') return 'hotkey_panel'
+  return 'hotkey_prompt'
+}
+
+function displayAccel(kind: HotkeyKind): string {
+  const raw = settings.value?.[hotspotField(kind)] ?? ''
   return raw.replace('CommandOrControl', 'Ctrl')
 }
 
@@ -104,7 +114,7 @@ function normalizeKey(key: string): string | null {
   return map[key] ?? null
 }
 
-function startRecord(kind: 'screenshot' | 'panel'): void {
+function startRecord(kind: HotkeyKind): void {
   if (recording.value) return
   recording.value = kind
   hint.value = '请按下新组合键（需含 Ctrl/Alt/Shift 至少一个）· Esc 取消'
@@ -147,6 +157,15 @@ async function onKeydown(e: KeyboardEvent): Promise<void> {
   } else {
     showToast(res.error ?? '快捷键更新失败')
   }
+}
+
+// ── 模板库设置 ──────────────────────────────────────────
+async function savePromptCopyHistory(): Promise<void> {
+  await window.clipboardPlus.setSetting(
+    'prompt.copy_to_history',
+    String(promptCopyHistory.value)
+  )
+  showToast('模板复制设置已保存')
 }
 
 // ── 剪贴板设置 ──────────────────────────────────────────
@@ -325,7 +344,36 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
+        <div class="row">
+          <div>
+            <div class="t">模板库</div>
+            <div class="d">打开控制板并直达模板库</div>
+          </div>
+          <div class="ctrl">
+            <button
+              class="key-btn"
+              :class="{ recording: recording === 'prompt' }"
+              @click="startRecord('prompt')"
+            >
+              {{ recording === 'prompt' ? '请按组合键…' : displayAccel('prompt') }}
+            </button>
+          </div>
+        </div>
         <p v-if="hint" class="hint">{{ hint }}</p>
+      </div>
+
+      <!-- 模板库 -->
+      <div class="group">
+        <div class="group-t">模板库</div>
+        <div class="row">
+          <div>
+            <div class="t">复制后写入剪贴板历史</div>
+            <div class="d">关闭后，从模板库复制的内容不会进入剪贴板历史（适合含客户信息的合同提示词）</div>
+          </div>
+          <div class="ctrl">
+            <input v-model="promptCopyHistory" type="checkbox" @change="savePromptCopyHistory" />
+          </div>
+        </div>
       </div>
 
       <!-- 通用 -->

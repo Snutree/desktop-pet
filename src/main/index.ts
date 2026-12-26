@@ -29,6 +29,8 @@ import { startCleanupScheduler, stopCleanupScheduler } from './cleanup/scheduler
 import { applyAutoStart } from './system/autoStart'
 import { initVaultService, disposeVaultService } from './vault/service'
 import { initDataHub, disposeDataHub } from './datahub'
+import { registerMcpIpc } from './mcp/ipc'
+import { initMcpServer, stopMcpServer } from './mcp/server'
 import { getSetting, setSetting } from './storage/settings'
 import { initLogger, installGlobalErrorHandlers, log } from './log'
 
@@ -97,6 +99,7 @@ if (!gotLock) {
     closeDatabase()
     disposeVaultService()
     disposeDataHub()
+    void stopMcpServer()
   })
 }
 
@@ -119,7 +122,8 @@ async function bootstrap(): Promise<void> {
     onScreenshot: () => {
       void triggerScreenshot()
     },
-    onTogglePanel: togglePanel
+    onTogglePanel: togglePanel,
+    onOpenPrompt: () => openPanel('prompts')
   })
 
   startCleanupScheduler()
@@ -140,6 +144,10 @@ async function bootstrap(): Promise<void> {
 
   // ── 3) DataHub：第三方消息中枢 ───────────────────
   initDataHub()
+
+  // ── 3.5) AI 接入（MCP）────────────────────────────
+  registerMcpIpc()
+  void initMcpServer()
 
   // ── 4) 宠物窗口（可选：设置 pet.enabled，默认隐藏）+ 托盘 ──
   // 桌宠为可选项：仅设置显式为 'true' 时创建并显示，默认隐藏
@@ -167,6 +175,7 @@ async function bootstrap(): Promise<void> {
       { label: '打开控制板 · 消息中心', click: () => openPanel('messages') },
       { label: '打开控制板 · 任务追踪', click: () => openPanel('tasks') },
       { label: '打开控制板 · 启动中心', click: () => openPanel('launcher') },
+      { label: '打开控制板 · 模板库', click: () => openPanel('prompts') },
       { type: 'separator' },
       { label: '退出', click: () => app.quit() }
     ])

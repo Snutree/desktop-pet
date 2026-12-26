@@ -7,16 +7,23 @@
  *  - 导出当前筛选日期（文本 + 图片复制）；清空当前筛选日期（收藏保护）
  *  - 订阅 clipboard:new 实时刷新
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { ClipRecord } from '../../../shared/types'
 import ClipItem from '../components/ClipItem.vue'
 import ImagePreview from '../components/ImagePreview.vue'
 
-const records = ref<ClipRecord[]>([])
+/** 一次从数据库读取的最近记录数 */
+const LIST_LIMIT = 300
+/** 首屏 / 每次「显示更多」挂载的列表行数（避免一次性渲染 300 个组件） */
+const RENDER_STEP = 50
+
+// 列表始终整体替换、不修改单条字段；用 shallowRef 避免给 300 条记录套响应式 Proxy
+const records = shallowRef<ClipRecord[]>([])
 const dates = ref<string[]>([])
 const loading = ref(true)
 const error = ref('')
 const filterDate = ref<string | null>(null) // null = 全部
+const visibleCount = ref(RENDER_STEP)
 const previewImage = ref<string | null>(null)
 const toast = ref('')
 const confirmClear = ref(false)
@@ -97,6 +104,31 @@ const visibleGroups = computed(() =>
   filterDate.value ? grouped.value.filter((g) => g.date === filterDate.value) : grouped.value
 )
 
+/** 当前筛选下的总条数（已加载的列表内） */
+const filteredTotal = computed(() =>
+  visibleGroups.value.reduce((n, g) => n + g.items.length, 0)
+)
+
+/** 只渲染前 visibleCount 条：DOM 里始终只有这一小段，而不是全部 300 条 */
+const renderedGroups = computed(() => {
+  let remain = visibleCount.value
+  const out: { date: string; label: string; items: ClipRecord[] }[] = []
+  for (const g of visibleGroups.value) {
+    if (remain <= 0) break
+    const items = g.items.slice(0, remain)
+    out.push({ date: g.date, label: g.label, items })
+    remain -= items.length
+  }
+  return out
+})
+
+const renderedCount = computed(() => Math.min(visibleCount.value, filteredTotal.value))
+
+/** 切换日期筛选后从首屏开始显示 */
+watch(filterDate, () => {
+  visibleCount.value = RENDER_STEP
+})
+
 /** 当前筛选的日期（全部 = 今天），用于导出 / 清空 */
 const activeDate = computed(() => filterDate.value ?? todayStr)
 
@@ -118,12 +150,49 @@ function showToast(msg: string): void {
 /** 从数据库重新拉取列表与日期集合（权威来源） */
 async function reload(): Promise<void> {
   try {
-    records.value = await window.clipboardPlus.listClips(300)
+    // 只取摘要文本（前 201 字），完整文本仍留在主进程数据库里
+    records.value = await window.clipboardPlus.listClipSummaries(LIST_LIMIT)
     dates.value = await window.clipboardPlus.listClipDates()
     error.value = ''
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
   }
+}
+
+/** 把主进程推送的完整记录转成列表摘要（避免渲染层长期持有超长文本） */
+function toListRecord(record: ClipRecord): ClipRecord {
+  const text = record.text_content
+  if (text == null || text.length <= 200) return record
+  return { ...record, text_content: text.slice(0, 201) }
+}
+
+/** 新剪贴记录增量更新：按 id 去重/置顶，不再整表重新拉取 + 整页重渲染 */
+function applyClipboardNew(record: ClipRecord): void {
+  const summary = toListRecord(record)
+  const next = records.value.filter((r) => r.id !== summary.id)
+  next.unshift(summary)
+  records.value = next.slice(0, LIST_LIMIT)
+  const date = localDateString(new Date(summary.created_at))
+  if (!dates.value.includes(date)) {
+    dates.value = [...dates.value, date].sort((a, b) => (a < b ? 1 : -1))
+  }
+}
+
+let dirtyWhileHidden = false
+
+function onClipboardNew(record: ClipRecord): void {
+  // 控制板关闭只是隐藏窗口：隐藏期间不做列表重载，等重新显示时补一次
+  if (document.visibilityState === 'hidden') {
+    dirtyWhileHidden = true
+    return
+  }
+  applyClipboardNew(record)
+}
+
+function onVisibilityChange(): void {
+  if (document.visibilityState !== 'visible' || !dirtyWhileHidden) return
+  dirtyWhileHidden = false
+  void reload()
 }
 
 /** 复制：写回剪贴板后监听模块会做同日去重 → 该条置顶 */
@@ -241,13 +310,13 @@ onMounted(async () => {
   }
   await reload()
   loading.value = false
-  unsubscribe = window.clipboardPlus.onClipboardNew(() => {
-    void reload()
-  })
+  unsubscribe = window.clipboardPlus.onClipboardNew(onClipboardNew)
+  document.addEventListener('visibilitychange', onVisibilityChange)
 })
 
 onBeforeUnmount(() => {
   unsubscribe?.()
+  document.removeEventListener('visibilitychange', onVisibilityChange)
   if (toastTimer) window.clearTimeout(toastTimer)
   if (confirmTimer) window.clearTimeout(confirmTimer)
 })
@@ -257,7 +326,7 @@ onBeforeUnmount(() => {
   <div>
     <div class="toolbar">
       <select v-model="filterDate" class="date-select" title="按日期筛选">
-        <option :value="null">全部日期 · 按天分组（{{ totalCount }} 条）</option>
+        <option :value="null">全部日期 · 按天分组（最近 {{ totalCount }} 条）</option>
         <option v-for="d in dates" :key="d" :value="d">{{ dateOptionLabel(d) }}</option>
       </select>
 
@@ -304,7 +373,7 @@ onBeforeUnmount(() => {
     </div>
 
     <template v-else>
-      <section v-for="g in visibleGroups" :key="g.date" class="group">
+      <section v-for="g in renderedGroups" :key="g.date" class="group">
         <h2 class="group-head">{{ g.label }}</h2>
         <ul class="list">
           <ClipItem
@@ -319,6 +388,11 @@ onBeforeUnmount(() => {
           />
         </ul>
       </section>
+      <div v-if="renderedCount < filteredTotal" class="load-more">
+        <button class="load-more-btn" @click="visibleCount += RENDER_STEP">
+          显示更多（已显示 {{ renderedCount }} / {{ filteredTotal }} 条）
+        </button>
+      </div>
     </template>
 
     <ImagePreview v-if="previewImage" :image-path="previewImage" @close="previewImage = null" />
@@ -488,6 +562,27 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.load-more {
+  display: flex;
+  justify-content: center;
+  margin: 4px 0 18px;
+}
+
+.load-more-btn {
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--accent-deep);
+  background: var(--accent-bg);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 6px 18px;
+  cursor: pointer;
+}
+
+.load-more-btn:hover {
+  filter: brightness(0.97);
 }
 
 .empty {

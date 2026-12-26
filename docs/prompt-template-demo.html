@@ -1,0 +1,1220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>灵犀 · 模板库（交互原型）</title>
+<style>
+  :root {
+    --sidebar: #20242f;
+    --sidebar-text: #9aa3b5;
+    --sidebar-muted: #5c6577;
+    --accent: #ff9a3c;
+    --accent-deep: #b06a3a;
+    --accent-soft: rgba(255, 154, 60, 0.14);
+    --bg: #f7f8fa;
+    --card: #ffffff;
+    --border: #ecedf1;
+    --border-strong: #dfe2e9;
+    --text: #1a1b1c;
+    --muted: #6b7280;
+    --muted-2: #9aa3b5;
+    --green: #52c41a;
+    --red: #ea6668;
+    --red-deep: #b02a2a;
+    --shadow: 0 8px 28px rgba(24, 30, 44, 0.08);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13px;
+    overflow: hidden;
+  }
+  button, input, textarea, select { font-family: inherit; font-size: inherit; color: inherit; }
+  button { cursor: pointer; }
+  .app { display: flex; height: 100vh; min-width: 1080px; }
+
+  /* ── 左侧主导航 ─────────────────────────────── */
+  .sidebar {
+    width: 216px; flex: 0 0 216px; background: var(--sidebar); color: var(--sidebar-text);
+    display: flex; flex-direction: column; padding: 16px 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 16px; border-bottom: 1px solid rgba(255,255,255,.08); margin-bottom: 12px; }
+  .brand-avatar { width: 40px; height: 40px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; font-size: 22px; }
+  .brand-name { color: #fff; font-size: 14px; font-weight: 600; line-height: 1.35; }
+  .brand-name small { display: block; color: var(--sidebar-muted); font-size: 11px; font-weight: 400; }
+  .nav-label { font-size: 11px; color: var(--sidebar-muted); padding: 10px 8px 6px; letter-spacing: 1px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: none; border-radius: 10px;
+    background: transparent; color: var(--sidebar-text); text-align: left; margin-bottom: 2px; transition: .15s;
+  }
+  .nav-item:hover { background: rgba(255,255,255,.06); color: #dde2ec; }
+  .nav-item.active { background: rgba(255,154,60,.16); color: #ffb36b; font-weight: 600; }
+  .nav-item .ico { width: 22px; text-align: center; font-size: 16px; }
+  .nav-item .mini { margin-left: auto; font-size: 10px; background: var(--red); color: #fff; border-radius: 9px; padding: 1px 7px; }
+  .sidebar-foot { margin-top: auto; padding: 10px 8px 2px; font-size: 11.5px; color: var(--sidebar-muted); border-top: 1px solid rgba(255,255,255,.08); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 5px; }
+
+  /* ── 主区 ───────────────────────────────────── */
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .topbar { height: 52px; flex: 0 0 52px; background: #fff; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+  .topbar h1 { font-size: 16px; font-weight: 600; }
+  .topbar .sub { color: var(--muted-2); font-size: 11.5px; }
+  .topbar .spacer { flex: 1; }
+  .proto-badge { font-size: 10.5px; color: #8a5a2a; background: var(--accent-soft); border: 1px solid rgba(255,154,60,.35); padding: 2px 8px; border-radius: 20px; }
+  .icon-btn { border: 1px solid var(--border-strong); background: #fff; border-radius: 8px; height: 30px; padding: 0 10px; color: var(--muted); }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent-deep); }
+  .icon-btn.round { width: 30px; padding: 0; border-radius: 50%; }
+
+  .work { flex: 1; min-height: 0; display: flex; }
+
+  /* ── 分类 ───────────────────────────────────── */
+  .cats { width: 168px; flex: 0 0 168px; padding: 16px 12px 16px 18px; border-right: 1px solid var(--border); background: #fbfbfd; }
+  .cats-title { font-size: 11px; color: var(--muted); letter-spacing: 1px; margin-bottom: 8px; }
+  .cat { display: flex; align-items: center; gap: 6px; padding: 8px 9px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; margin-bottom: 3px; }
+  .cat:hover { background: rgba(0,0,0,.035); }
+  .cat.active { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+  .cat .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat .count { font-size: 11px; color: var(--muted-2); }
+  .cat .def { font-size: 9.5px; color: #fff; background: var(--accent); border-radius: 4px; padding: 1px 4px; }
+  .cat-add { margin-top: 10px; color: var(--muted); font-size: 12px; padding: 6px 9px; border-radius: 8px; border: 1px dashed var(--border-strong); text-align: center; cursor: pointer; }
+  .cat-add:hover { border-color: var(--accent); color: var(--accent-deep); }
+
+  /* ── 列表 ───────────────────────────────────── */
+  .list { width: 272px; flex: 0 0 272px; border-right: 1px solid var(--border); background: #fff; display: flex; flex-direction: column; min-height: 0; }
+  .list-tools { padding: 14px 14px 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 9px; }
+  .search { position: relative; }
+  .search input { width: 100%; height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 0 30px 0 30px; background: #fbfbfd; outline: none; }
+  .search input:focus { border-color: var(--accent); background: #fff; }
+  .search .s-ico { position: absolute; left: 9px; top: 7px; color: var(--muted-2); font-size: 13px; }
+  .search kbd { position: absolute; right: 8px; top: 8px; font-size: 10px; color: var(--muted-2); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; background: #fff; }
+  .new-btn { height: 32px; border: 1px solid var(--accent); background: #fffaf4; color: var(--accent-deep); border-radius: 8px; font-weight: 650; }
+  .new-btn:hover { background: var(--accent-soft); }
+  .list-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted-2); padding: 0 2px; }
+  .list-meta label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+  .tpl-list { flex: 1; overflow-y: auto; padding: 8px; }
+  .tpl { border: 1px solid transparent; border-radius: 10px; padding: 10px 10px 9px; margin-bottom: 4px; cursor: pointer; position: relative; }
+  .tpl:hover { background: #fafafb; border-color: var(--border); }
+  .tpl.active { background: var(--accent-soft); border-color: rgba(255,154,60,.55); }
+  .tpl.active::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+  .tpl-title { font-weight: 600; display: flex; align-items: center; gap: 5px; }
+  .tpl-title .fav { color: var(--accent); font-size: 11px; }
+  .tpl-desc { color: var(--muted); font-size: 11.5px; margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tpl-meta { display: flex; align-items: center; gap: 8px; color: var(--muted-2); font-size: 10.5px; margin-top: 6px; }
+  .tag { background: #f1f2f6; color: var(--muted); border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+  .empty { padding: 40px 16px; text-align: center; color: var(--muted-2); font-size: 12px; line-height: 1.8; }
+
+  /* ── 详情 ───────────────────────────────────── */
+  .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+  .detail-head { padding: 16px 22px 0; border-bottom: 1px solid var(--border); flex: 0 0 auto; }
+  .detail-title-row { display: flex; align-items: flex-start; gap: 10px; }
+  .detail-title { font-size: 17px; font-weight: 650; }
+  .detail-badge { font-size: 10px; color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; margin-top: 3px; }
+  .detail-actions { margin-left: auto; display: flex; gap: 6px; }
+  .detail-sub { color: var(--muted); font-size: 11.5px; margin-top: 5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tabs { display: flex; gap: 22px; margin-top: 14px; }
+  .tab { padding: 7px 0 9px; border: none; background: transparent; color: var(--muted); position: relative; font-weight: 500; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent-deep); font-weight: 650; }
+  .tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--accent); border-radius: 2px; }
+  .tab .n { font-size: 10px; color: var(--muted-2); margin-left: 3px; }
+
+  .detail-body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .detail-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 24px; }
+  .group-title { font-size: 11px; color: var(--muted-2); letter-spacing: 1px; margin: 6px 0 10px; display: flex; align-items: center; gap: 8px; }
+  .group-title::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 16px; margin-bottom: 18px; }
+  .field { min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field.checkfield { padding-top: 21px; }
+  .field label { display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+  .req { color: var(--red); font-style: normal; }
+  .hint { color: var(--muted-2); font-size: 10px; margin-left: 2px; }
+  .input, .select, .textarea {
+    width: 100%; border: 1px solid var(--border-strong); border-radius: 8px; background: #fff;
+    padding: 7px 9px; outline: none; transition: border-color .15s, box-shadow .15s;
+  }
+  .input, .select { height: 34px; }
+  .textarea { min-height: 64px; resize: vertical; line-height: 1.55; }
+  .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255,154,60,.12); }
+  .input::placeholder, .textarea::placeholder { color: #b9bec9; }
+  .field.has-error .input, .field.has-error .textarea, .field.has-error .select { border-color: var(--red); background: #fffafa; }
+  .derived-box { height: 34px; display: flex; align-items: center; padding: 0 10px; border: 1px dashed var(--border-strong); border-radius: 8px; color: var(--accent-deep); background: #fffaf4; font-size: 12.5px; }
+  .derived-box.empty { color: var(--muted-2); background: #fbfbfd; }
+  .checks { display: flex; gap: 20px; padding-top: 4px; flex-wrap: wrap; }
+  .check { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 15px; height: 15px; }
+
+  .detail-foot {
+    flex: 0 0 auto; padding: 12px 22px; background: #fff;
+    border-top: 1px solid var(--border); display: flex; align-items: center; gap: 10px;
+  }
+  .stats { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .stats b { color: var(--text); font-weight: 600; }
+  .stats .warn { color: #b26b2a; }
+  .stats .dot-sep { color: var(--border-strong); }
+  .foot-actions { margin-left: auto; display: flex; gap: 8px; }
+  .btn { height: 34px; border-radius: 8px; padding: 0 14px; border: 1px solid var(--border-strong); background: #fff; color: var(--text); font-weight: 500; }
+  .btn:hover { border-color: var(--accent); color: var(--accent-deep); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 650; padding: 0 18px; }
+  .btn.primary:hover { filter: brightness(.97); color: #fff; }
+  .btn kbd { font-size: 10px; opacity: .85; margin-left: 5px; border: 1px solid rgba(255,255,255,.5); border-radius: 4px; padding: 0 3px; }
+
+  /* ── 预览 ───────────────────────────────────── */
+  .preview-wrap { display: flex; flex-direction: column; gap: 10px; }
+  .preview-bar { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11.5px; }
+  .preview-bar .legend { display: flex; gap: 12px; margin-left: auto; }
+  .legend i { font-style: normal; display: inline-flex; align-items: center; gap: 4px; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .swatch.val { background: rgba(255,154,60,.28); border: 1px solid rgba(255,154,60,.45); }
+  .swatch.miss { background: rgba(234,102,104,.16); border: 1px dashed rgba(234,102,104,.6); }
+  pre.preview {
+    white-space: pre-wrap; word-break: break-word; line-height: 1.7; font-size: 12.5px;
+    font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+    background: #fbfbfd; border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px;
+    min-height: 420px;
+  }
+  mark { background: rgba(255,154,60,.15); color: #7a4313; border-radius: 3px; padding: 0 2px; }
+  .miss { background: rgba(234,102,104,.12); color: var(--red-deep); border-bottom: 1px dashed rgba(234,102,104,.65); border-radius: 3px; padding: 0 2px; }
+
+  /* ── 编辑器 ─────────────────────────────────── */
+  .editor-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 14px; min-height: 520px; }
+  .editor-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .editor-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mini-btn { height: 28px; border: 1px solid var(--border-strong); background: #fff; border-radius: 7px; padding: 0 9px; font-size: 11.5px; color: var(--muted); }
+  .mini-btn:hover { border-color: var(--accent); color: var(--accent-deep); }
+  .lint { display: flex; align-items: center; gap: 10px; font-size: 11.5px; border-radius: 8px; padding: 7px 10px; }
+  .lint.ok { background: rgba(82,196,26,.08); color: #3f7d1c; border: 1px solid rgba(82,196,26,.25); }
+  .lint.bad { background: rgba(234,102,104,.08); color: var(--red-deep); border: 1px solid rgba(234,102,104,.28); }
+  .src {
+    width: 100%; flex: 1; min-height: 460px; resize: vertical; border: 1px solid var(--border-strong); border-radius: 10px;
+    padding: 14px 16px; line-height: 1.7; font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace; font-size: 12.5px; outline: none;
+    background: #fbfbfd;
+  }
+  .src:focus { border-color: var(--accent); background: #fff; }
+  .var-panel { border: 1px solid var(--border); border-radius: 10px; background: #fbfbfd; display: flex; flex-direction: column; min-height: 0; }
+  .var-panel h4 { font-size: 11.5px; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--border); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .var-panel h4 span { color: var(--muted-2); font-weight: 400; }
+  .var-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+  .var-item { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+  .var-item .k { font-family: Consolas, monospace; font-size: 11.5px; color: var(--accent-deep); }
+  .var-item .l { font-size: 11px; color: var(--muted); margin-top: 2px; display: flex; gap: 5px; align-items: center; }
+  .pill { font-size: 9.5px; border-radius: 4px; padding: 1px 5px; background: #f1f2f6; color: var(--muted); }
+  .pill.req { background: rgba(234,102,104,.1); color: var(--red-deep); }
+  .pill.unused { background: rgba(255,154,60,.12); color: #8a5a2a; }
+
+  /* ── 历史 ───────────────────────────────────── */
+  .ver { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 9px; background: #fff; }
+  .ver.current { border-color: rgba(255,154,60,.55); background: #fffcf8; }
+  .ver-head { display: flex; align-items: center; gap: 9px; }
+  .ver-no { font-weight: 650; }
+  .ver-date { color: var(--muted-2); font-size: 11px; }
+  .ver-note { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
+  .stars { color: var(--accent); letter-spacing: 1px; font-size: 11px; }
+  .ver-actions { margin-left: auto; display: flex; gap: 6px; }
+
+  /* ── 弹层/提示 ──────────────────────────────── */
+  .toast {
+    position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%) translateY(12px);
+    background: #20242f; color: #fff; padding: 10px 16px; border-radius: 9px; box-shadow: var(--shadow);
+    font-size: 12.5px; opacity: 0; pointer-events: none; transition: .2s; z-index: 50; max-width: 70vw;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 320px; background: #fff; box-shadow: -10px 0 30px rgba(24,30,44,.12);
+    transform: translateX(100%); transition: .22s; z-index: 40; padding: 18px; overflow-y: auto;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer h3 { font-size: 14px; margin-bottom: 4px; }
+  .drawer p.sub { color: var(--muted); font-size: 11.5px; margin-bottom: 14px; }
+  .drawer li { list-style: none; border-left: 2px solid var(--accent); padding: 2px 0 2px 10px; margin-bottom: 12px; }
+  .drawer li b { display: block; font-size: 12.5px; margin-bottom: 2px; }
+  .drawer li span { color: var(--muted); font-size: 11.5px; line-height: 1.55; }
+  .drawer .close { position: absolute; top: 12px; right: 12px; border: none; background: #f1f2f6; width: 26px; height: 26px; border-radius: 50%; color: var(--muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-avatar">🦊</div>
+      <div class="brand-name">灵犀<small>控制板 v1.1.1</small></div>
+    </div>
+    <div class="nav-label">工作台</div>
+    <button class="nav-item" data-nav="剪贴板"><span class="ico">📋</span>剪贴板</button>
+    <button class="nav-item" data-nav="密码本"><span class="ico">🔐</span>密码本</button>
+    <button class="nav-item" data-nav="消息中心"><span class="ico">💬</span>消息中心<span class="mini">3</span></button>
+    <button class="nav-item" data-nav="任务追踪"><span class="ico">✅</span>任务追踪</button>
+    <button class="nav-item" data-nav="启动中心"><span class="ico">⚡</span>启动中心</button>
+    <button class="nav-item active" data-nav="模板库"><span class="ico">📝</span>模板库</button>
+    <div class="nav-label">系统</div>
+    <button class="nav-item" data-nav="API 配置"><span class="ico">🔌</span>API 配置</button>
+    <button class="nav-item" data-nav="设置"><span class="ico">⚙️</span>设置</button>
+    <div class="sidebar-foot"><span class="dot"></span>本地运行 · 数据不上传</div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <h1>模板库</h1>
+      <span class="sub">提示词模板 · 填写后一键复制给任意 AI</span>
+      <span class="proto-badge">交互原型</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="btn-notes">设计要点</button>
+      <button class="icon-btn round" id="btn-help" title="使用说明">?</button>
+    </header>
+
+    <div class="work">
+      <aside class="cats">
+        <div class="cats-title">分类</div>
+        <div id="cats"></div>
+        <div class="cat-add" id="cat-add">＋ 新建分类</div>
+      </aside>
+
+      <section class="list">
+        <div class="list-tools">
+          <div class="search">
+            <span class="s-ico">🔍</span>
+            <input id="search" placeholder="搜索标题、正文、标签…" />
+            <kbd>/</kbd>
+          </div>
+          <button class="new-btn" id="btn-new">＋ 新建模板</button>
+          <div class="list-meta">
+            <span id="list-count">共 3 个模板</span>
+            <label><input type="checkbox" id="fav-only" /> 仅收藏</label>
+          </div>
+        </div>
+        <div class="tpl-list" id="tpl-list"></div>
+      </section>
+
+      <section class="detail">
+        <div class="detail-head" id="detail-head"></div>
+        <div class="detail-body" id="detail-body"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<aside class="drawer" id="drawer">
+  <button class="close" id="drawer-close">✕</button>
+  <h3>设计要点</h3>
+  <p class="sub">这个原型只验证「填写 → 预览 → 复制」的核心交互，不代表最终视觉。</p>
+  <ul>
+    <li><b>表单优先</b><span>默认界面只暴露 3~8 个业务字段；长文本编辑是低频入口。</span></li>
+    <li><b>变量不留痕</b><span>未填字段渲染为「【待填写：xx】」，不让 <code>{{占位符}}</code> 漏给 AI。</span></li>
+    <li><b>条款片段</b><span>违约责任、保密、争议解决等用 <code>{{&gt; 片段}}</code> 引入；改一处，所有模板生效。</span></li>
+    <li><b>自动派生</b><span>金额输入数字，自动生成人民币大写；日期统一格式。</span></li>
+    <li><b>版本可回滚</b><span>每次保存留快照，可对比、恢复、标记“这版好用”。</span></li>
+    <li><b>复制即用</b><span><kbd>Ctrl+Enter</kbd> 复制；不绑定模型、不存 Key。</span></li>
+  </ul>
+</aside>
+
+<script>
+/* ────────────────────────────────────────────────
+   数据（原型用；真实实现来自 SQLite）
+   ──────────────────────────────────────────────── */
+const SNIPPETS = {
+  clause_payment: {
+    title: "付款",
+    content:
+      "付款条款：写明付款节点、每期比例与触发条件；明确发票类型与税率；约定逾期付款利息（日万分之五）；列明收款账户信息。"
+  },
+  clause_acceptance: {
+    title: "验收",
+    content:
+      "验收条款：约定验收标准（可量化）、验收期限、书面异议方式；逾期未提异议视为验收通过；验收不合格的整改与复验安排。"
+  },
+  clause_confidentiality: {
+    title: "保密",
+    content:
+      "保密条款：明确保密信息范围与例外（已公开、独立开发、法定披露）；保密期限 {{confidential_years:3}} 年；违约救济与返还/销毁义务。"
+  },
+  clause_ip: {
+    title: "知识产权",
+    content:
+      "知识产权条款：约定成果归属、许可范围（地域/期限/用途）、第三方权利瑕疵担保、侵权责任承担与抗辩协助。"
+  },
+  clause_breach: {
+    title: "违约责任",
+    content:
+      "违约责任：分别约定逾期付款、逾期交付、质量不合格三类情形的违约金计算方式；违约金上限建议不超过合同总价的 30%（可由用户调整）；明确损失赔偿范围与减损义务。"
+  },
+  clause_dispute: {
+    title: "争议解决",
+    content:
+      "争议解决：协商前置（15 日）；协商不成提交合同签订地有管辖权的人民法院；适用中华人民共和国法律。"
+  },
+  clause_force_majeure: {
+    title: "不可抗力",
+    content:
+      "不可抗力：定义、通知义务与期限（5 日）、证明文件；持续超过 {{fm_days:30}} 日的解除权与已履行部分结算。"
+  },
+  clause_termination: {
+    title: "解除",
+    content:
+      "解除条款：约定解除情形、通知期、已完成工作的结算方式、资料与账号的交接、善后义务。"
+  }
+};
+
+const today = new Date();
+const pad = (n) => String(n).padStart(2, "0");
+const TODAY = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+
+const TEMPLATES = [
+  {
+    id: "sales",
+    title: "销售合同生成",
+    category: "合同",
+    desc: "根据交易信息起草标准销售合同",
+    tags: ["合同", "销售", "高频"],
+    favorite: true,
+    version: 3,
+    updated: "今天 10:20",
+    used: "今天用过",
+    variables: [
+      { key: "contract_type", label: "合同类型", type: "select", group: "基本信息", required: true, default: "销售合同", options: ["销售合同", "采购合同", "服务合同"] },
+      { key: "party_a", label: "甲方（买方）", type: "text", group: "双方信息", required: true, placeholder: "公司全称，与营业执照一致" },
+      { key: "party_b", label: "乙方（卖方）", type: "text", group: "双方信息", required: true, placeholder: "公司全称" },
+      { key: "subject", label: "合同标的", type: "textarea", group: "交易信息", required: true, placeholder: "例如：企业知识库系统一套（含部署与一年运维）" },
+      { key: "amount", label: "合同金额", type: "currency", group: "交易信息", required: true, placeholder: "不含税金额，单位：元" },
+      { key: "amount_cn", label: "金额大写", type: "derived", group: "交易信息", derive: { from: "amount", fn: "rmb" } },
+      { key: "payment_terms", label: "付款方式", type: "text", group: "交易信息", default: "合同签订后 3 日内预付 30%，验收后 7 日内付清余款" },
+      { key: "start_date", label: "开始日期", type: "date", group: "履约期限", default: TODAY },
+      { key: "end_date", label: "结束日期", type: "date", group: "履约期限" },
+      { key: "has_confidentiality", label: "含保密条款", type: "checkbox", group: "条款选择" },
+      { key: "has_ip", label: "含知识产权条款", type: "checkbox", group: "条款选择" },
+      { key: "confidential_years", label: "保密期限（年）", type: "number", group: "条款选择", default: "3", help: "仅在勾选保密条款时使用" }
+    ],
+    values: {
+      contract_type: "销售合同",
+      party_a: "河北某某科技有限公司",
+      party_b: "",
+      subject: "企业知识库系统一套（含部署与一年运维）",
+      amount: "100000",
+      payment_terms: "合同签订后 3 日内预付 30%，验收后 7 日内付清余款",
+      start_date: TODAY,
+      end_date: "",
+      has_confidentiality: true,
+      has_ip: false,
+      confidential_years: "3"
+    },
+    content: `# 角色
+你是一名有 10 年经验、专注{{contract_type}}的执业律师，熟悉《民法典》合同编及常见商业惯例。
+
+# 任务
+根据下方交易信息，起草一份条款完整、表述严谨、可直接进入法务审核的{{contract_type}}。
+
+# 交易信息
+- 甲方（买方）：{{party_a}}
+- 乙方（卖方）：{{party_b}}
+- 合同标的：{{subject}}
+- 合同金额：人民币 {{amount}} 元（大写：{{amount_cn}}）
+- 付款方式：{{payment_terms}}
+- 履行期限：{{start_date}} 至 {{end_date}}
+
+# 条款要求
+{{> clause_payment}}
+{{> clause_acceptance}}
+{{#if has_confidentiality}}
+{{> clause_confidentiality}}
+{{/if}}
+{{#if has_ip}}
+{{> clause_ip}}
+{{/if}}
+{{> clause_breach}}
+{{> clause_dispute}}
+
+# 输出要求
+1. 使用规范法律用语，条款编号连续（第一条、第二条……）。
+2. 输出 Markdown；每一条先写标题，再写正文。
+3. 金额、日期、比例必须与上方信息一致，不得自行编造。
+4. 信息不足时，在对应条款后用【待确认：…】标出，不要臆造。
+5. 末尾附「风险提示」：列出 3 条签署前需重点确认的事项。
+
+# 合规
+- 不得生成违反法律、行政法规强制性规定的条款。
+- 本内容为合同草稿，不构成法律意见；签署前应由执业律师审核。`,
+    versions: [
+      { v: 3, date: "2026-11-14 10:20", note: "补充知识产权条款开关", rating: 5 },
+      { v: 2, date: "2026-11-12 16:05", note: "金额改为 currency，自动大写", rating: 4 },
+      { v: 1, date: "2026-11-10 09:30", note: "初版", rating: 3 }
+    ]
+  },
+  {
+    id: "nda",
+    title: "NDA 保密协议",
+    category: "合同",
+    desc: "双向保密协议，适合商务洽谈前签署",
+    tags: ["合同", "保密"],
+    favorite: false,
+    version: 2,
+    updated: "昨天",
+    used: "3 天前",
+    variables: [
+      { key: "party_a", label: "甲方", type: "text", group: "双方信息", required: true, placeholder: "公司全称" },
+      { key: "party_b", label: "乙方", type: "text", group: "双方信息", required: true, placeholder: "公司全称" },
+      { key: "purpose", label: "合作场景", type: "text", group: "基本信息", required: true, default: "产品选型与商务合作洽谈" },
+      { key: "confidential_years", label: "保密期限（年）", type: "number", group: "核心条款", default: "3" },
+      { key: "start_date", label: "生效日期", type: "date", group: "核心条款", default: TODAY }
+    ],
+    values: {
+      party_a: "",
+      party_b: "",
+      purpose: "产品选型与商务合作洽谈",
+      confidential_years: "3",
+      start_date: TODAY
+    },
+    content: `# 角色
+你是一名专注商业秘密保护的执业律师，熟悉《反不正当竞争法》与商业秘密司法解释。
+
+# 任务
+起草一份{{purpose}}场景下的双向保密协议（NDA），双方互为披露方与接收方。
+
+# 双方
+- 甲方：{{party_a}}
+- 乙方：{{party_b}}
+
+# 核心条款
+{{> clause_confidentiality}}
+{{> clause_breach}}
+{{> clause_dispute}}
+
+# 参数
+- 保密期限：{{confidential_years}} 年
+- 生效日期：{{start_date}}
+
+# 输出要求
+1. 输出 Markdown，条款编号连续。
+2. 明确保密信息范围、例外情形、返还与销毁义务。
+3. 信息不足处标【待确认：…】，不要编造。
+4. 末尾附「风险提示」。`,
+    versions: [
+      { v: 2, date: "2026-11-13 15:40", note: "改为双向保密", rating: 4 },
+      { v: 1, date: "2026-11-09 11:00", note: "初版", rating: 3 }
+    ]
+  },
+  {
+    id: "minutes",
+    title: "会议纪要",
+    category: "办公",
+    desc: "把讨论整理成结论、待办与风险",
+    tags: ["办公", "会议"],
+    favorite: false,
+    version: 1,
+    updated: "3 天前",
+    used: "上周",
+    variables: [
+      { key: "meeting_title", label: "会议主题", type: "text", group: "会议信息", required: true, placeholder: "例如：Q4 产品规划评审" },
+      { key: "meeting_date", label: "会议时间", type: "date", group: "会议信息", default: TODAY },
+      { key: "attendees", label: "参会人", type: "text", group: "会议信息", placeholder: "姓名用顿号分隔" },
+      { key: "agenda", label: "讨论议题", type: "textarea", group: "内容", required: true, placeholder: "每行一个议题" },
+      { key: "decisions", label: "已定事项", type: "textarea", group: "内容", placeholder: "每行一条结论" },
+      { key: "actions", label: "待办", type: "textarea", group: "内容", placeholder: "事项 / 负责人 / 截止时间" }
+    ],
+    values: {
+      meeting_title: "Q4 产品规划评审",
+      meeting_date: TODAY,
+      attendees: "张三、李四、王五",
+      agenda: "1. Q4 目标对齐\n2. 资源缺口\n3. 上线节奏",
+      decisions: "优先保证模板库与消息中心；截图多屏适配延后。",
+      actions: "张三：11/20 前出模板库技术方案\n李四：11/18 前确认设计资源"
+    },
+    content: `# 角色
+你是一名专业的会议记录员，擅长把零散讨论整理成可执行的纪要。
+
+# 任务
+根据以下信息，整理一份结构清晰、可执行的会议纪要。
+
+# 会议信息
+- 主题：{{meeting_title}}
+- 时间：{{meeting_date}}
+- 参会人：{{attendees}}
+
+# 讨论议题
+{{agenda}}
+
+# 已定事项
+{{decisions}}
+
+# 待办
+{{actions}}
+
+# 输出要求
+1. 分「结论 / 待办 / 风险」三部分。
+2. 待办必须有负责人与截止时间；没有就写【待确认】。
+3. 不超过 800 字，先结论后细节。`,
+    versions: [{ v: 1, date: "2026-11-11 18:20", note: "初版", rating: 3 }]
+  }
+];
+
+const CATEGORIES = ["全部", "合同", "办公", "通用"];
+const SYSTEM = {
+  _today: TODAY,
+  _today_cn: `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日`,
+  _year: String(today.getFullYear()),
+  _month: String(today.getMonth() + 1),
+  _day: String(today.getDate()),
+  _me: "张三",
+  _company: "河北合光尘软件有限公司"
+};
+
+const state = { cat: "全部", keyword: "", favOnly: false, activeId: "sales", tab: "fill" };
+
+/* ────────────────────────────────────────────────
+   工具
+   ──────────────────────────────────────────────── */
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s == null ? "" : s)
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+
+const HL_OPEN = "\u0001", HL_CLOSE = "\u0002", MISS_OPEN = "\u0003", MISS_CLOSE = "\u0004", ESC_OPEN = "\u0005";
+
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("show"), 2200);
+}
+
+function activeTemplate() {
+  return TEMPLATES.find((t) => t.id === state.activeId) || TEMPLATES[0];
+}
+
+function getVar(t, key) {
+  return (t.variables || []).find((v) => v.key === key) || null;
+}
+
+function truthy(v) {
+  if (v === true) return true;
+  if (v === false || v == null) return false;
+  if (typeof v === "number") return v !== 0;
+  const s = String(v).trim();
+  return s !== "" && s !== "false" && s !== "0" && s !== "否";
+}
+
+/* 人民币大写 */
+function rmb(input) {
+  const raw = String(input == null ? "" : input).replace(/,/g, "").trim();
+  if (!raw) return "";
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n >= 1e12) return "";
+  const digits = "零壹贰叁肆伍陆柒捌玖";
+  const units = ["", "拾", "佰", "仟"];
+  const big = ["", "万", "亿"];
+  const fixed = Math.round(n * 100);
+  let intPart = Math.floor(fixed / 100);
+  const jiao = Math.floor((fixed % 100) / 10);
+  const fen = fixed % 10;
+  if (intPart === 0 && jiao === 0 && fen === 0) return "零元整";
+  let intStr = "";
+  if (intPart > 0) {
+    const groups = [];
+    while (intPart > 0) { groups.push(intPart % 10000); intPart = Math.floor(intPart / 10000); }
+    let needZero = false;
+    for (let gi = groups.length - 1; gi >= 0; gi--) {
+      const g = groups[gi];
+      if (g === 0) { needZero = true; continue; }
+      if (intStr && (needZero || g < 1000)) intStr += "零";
+      let gs = "";
+      const gd = [Math.floor(g / 1000), Math.floor(g / 100) % 10, Math.floor(g / 10) % 10, g % 10];
+      let zero = false;
+      for (let i = 0; i < 4; i++) {
+        if (gd[i] === 0) { if (gs) zero = true; continue; }
+        if (zero) { gs += "零"; zero = false; }
+        gs += digits[gd[i]] + units[3 - i];
+      }
+      intStr += gs + big[gi];
+      needZero = false;
+    }
+    intStr += "元";
+  }
+  let dec = "";
+  if (jiao === 0 && fen === 0) dec = "整";
+  else {
+    if (jiao > 0) dec += digits[jiao] + "角";
+    else if (fen > 0 && intStr) dec += "零";
+    if (fen > 0) dec += digits[fen] + "分";
+  }
+  return intStr + dec;
+}
+
+/* ────────────────────────────────────────────────
+   渲染引擎（简化版，真实实现见设计文档 §5）
+   ──────────────────────────────────────────────── */
+function collectVarNames(content) {
+  const names = [];
+  const re = /\{\{([^}]+)\}\}/g;
+  let m;
+  while ((m = re.exec(content))) {
+    let s = m[1].trim();
+    if (!s || s.startsWith(">") || s === "else" || s.startsWith("/")) continue;
+    if (s.startsWith("#if ")) s = s.slice(4).trim();
+    s = s.split(/[:：]/)[0].trim();
+    if (/^[A-Za-z0-9_\u4e00-\u9fa5]{1,32}$/.test(s) && !names.includes(s)) names.push(s);
+  }
+  return names;
+}
+
+function collectSnippetNames(t) {
+  const out = [];
+  for (const m of t.content.matchAll(/\{\{>\s*([a-z0-9_-]+)\s*\}\}/gi)) {
+    const sn = SNIPPETS[m[1]];
+    if (!sn) continue;
+    for (const n of collectVarNames(sn.content)) if (!out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+/** 表单字段 = 显式声明的变量 + 片段里出现但尚未声明的变量（自动补成 text） */
+function effectiveVariables(t) {
+  const declared = t.variables || [];
+  const extra = [];
+  const candidates = [...collectVarNames(t.content), ...collectSnippetNames(t)];
+  for (const k of candidates) {
+    if (k.startsWith("_")) continue;
+    if (!declared.some((v) => v.key === k) && !extra.some((v) => v.key === k)) {
+      extra.push({ key: k, label: k, type: "text", group: "片段变量" });
+    }
+  }
+  return [...declared, ...extra];
+}
+
+function deriveValues(t, values) {
+  const out = { ...values };
+  for (const v of t.variables || []) {
+    if (v.type === "derived" && v.derive && v.derive.fn === "rmb") {
+      out[v.key] = rmb(out[v.derive.from]);
+    }
+  }
+  return out;
+}
+
+function renderTemplate(t, values, opts = {}) {
+  const markers = !!opts.markers;
+  const vals = deriveValues(t, values);
+  const missing = [];
+  let text = String(t.content || "").replace(/\\\{\{/g, ESC_OPEN);
+
+  // 条件块：先处理带 else 的，再处理不带 else 的；最多 10 轮
+  for (let i = 0; i < 10; i++) {
+    const before = text;
+    text = text.replace(/\{\{#if\s+([^}]+)\}\}([\s\S]*?)\{\{else\}\}([\s\S]*?)\{\{\/if\}\}/g,
+      (m, k, a, b) => (truthy(vals[k.trim()]) ? a : b));
+    text = text.replace(/\{\{#if\s+([^}]+)\}\}([\s\S]*?)\{\{\/if\}\}/g,
+      (m, k, a) => (truthy(vals[k.trim()]) ? a : ""));
+    if (text === before) break;
+  }
+
+  // 片段展开（深度 ≤ 3）
+  for (let d = 0; d < 3; d++) {
+    if (!/\{\{>\s*[a-z0-9_-]+\s*\}\}/i.test(text)) break;
+    text = text.replace(/\{\{>\s*([a-z0-9_-]+)\s*\}\}/gi, (m, key) => {
+      const sn = SNIPPETS[key];
+      return sn ? sn.content : `【片段缺失：${key}】`;
+    });
+  }
+
+  // 变量替换
+  text = text.replace(/\{\{\s*([A-Za-z0-9_\u4e00-\u9fa5]+)(?:[:：]([^}]*))?\s*\}\}/g, (m, key, inlineDefault) => {
+    const meta = getVar(t, key);
+    const isEmpty = (x) => x === undefined || x === null || String(x).trim() === "";
+    let val = vals[key];
+    if (isEmpty(val) && meta && meta.default) val = meta.default;
+    if (isEmpty(val) && inlineDefault !== undefined) val = inlineDefault;
+    if (isEmpty(val) && SYSTEM[key] !== undefined) val = SYSTEM[key];
+    if (val === undefined || val === null || String(val).trim() === "") {
+      if (meta && meta.type === "derived") return "";
+      missing.push(key);
+      const label = (meta && meta.label) || key;
+      return markers ? `${MISS_OPEN}【待填写：${label}】${MISS_CLOSE}` : `【待填写：${label}】`;
+    }
+    return markers ? `${HL_OPEN}${val}${HL_CLOSE}` : String(val);
+  });
+
+  // 清理条件块留下的多余空行
+  text = text.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+  text = text.replace(new RegExp(ESC_OPEN, "g"), "{{");
+  return { text, missing };
+}
+
+function renderHtml(t, values) {
+  const r = renderTemplate(t, values, { markers: true });
+  return {
+    missing: r.missing,
+    html: esc(r.text)
+      .replace(new RegExp(HL_OPEN, "g"), "<mark>")
+      .replace(new RegExp(HL_CLOSE, "g"), "</mark>")
+      .replace(new RegExp(MISS_OPEN, "g"), '<span class="miss">')
+      .replace(new RegExp(MISS_CLOSE, "g"), "</span>")
+  };
+}
+
+function statsOf(t) {
+  const r = renderTemplate(t, t.values, { markers: false });
+  const chars = [...r.text].length;
+  const cjk = (r.text.match(/[\u3400-\u9fff]/g) || []).length;
+  const tokens = Math.ceil(cjk * 1.5 + Math.max(0, r.text.length - cjk) / 4);
+  return { chars, tokens, missing: r.missing };
+}
+
+/* ────────────────────────────────────────────────
+   列表 / 分类
+   ──────────────────────────────────────────────── */
+function filteredTemplates() {
+  const kw = state.keyword.trim().toLowerCase();
+  return TEMPLATES.filter((t) => {
+    if (state.cat !== "全部" && t.category !== state.cat) return false;
+    if (state.favOnly && !t.favorite) return false;
+    if (!kw) return true;
+    return [t.title, t.desc, t.category, t.content, (t.tags || []).join(" ")]
+      .join(" ").toLowerCase().includes(kw);
+  });
+}
+
+function renderCats() {
+  const wrap = $("#cats");
+  wrap.innerHTML = CATEGORIES.map((c) => {
+    const count = c === "全部" ? TEMPLATES.length : TEMPLATES.filter((t) => t.category === c).length;
+    return `<div class="cat ${state.cat === c ? "active" : ""}" data-cat="${esc(c)}">
+      <span class="name">${c === "全部" ? "全部模板" : esc(c)}</span>
+      ${c === "全部" ? '<span class="def">默认</span>' : ""}
+      <span class="count">${count}</span>
+    </div>`;
+  }).join("");
+}
+
+function renderList() {
+  const list = filteredTemplates();
+  $("#list-count").textContent = `共 ${list.length} 个模板`;
+  const wrap = $("#tpl-list");
+  if (!list.length) {
+    wrap.innerHTML = `<div class="empty">没有匹配的模板<br /><span style="font-size:11px">试试清除筛选，或新建一个</span></div>`;
+    return;
+  }
+  wrap.innerHTML = list.map((t) => {
+    const vars = effectiveVariables(t).filter((v) => v.type !== "derived").length;
+    return `<div class="tpl ${t.id === state.activeId ? "active" : ""}" data-id="${t.id}">
+      <div class="tpl-title">${esc(t.title)}${t.favorite ? '<span class="fav">★</span>' : ""}</div>
+      <div class="tpl-desc">${esc(t.desc)}</div>
+      <div class="tpl-meta">
+        <span>${vars} 变量</span><span>v${t.version}</span><span>${esc(t.used)}</span>
+        ${(t.tags || []).slice(0, 2).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+/* ────────────────────────────────────────────────
+   详情
+   ──────────────────────────────────────────────── */
+function renderHead() {
+  const t = activeTemplate();
+  const cache = statsOf(t);
+  $("#detail-head").innerHTML = `
+    <div class="detail-title-row">
+      <div>
+        <div class="detail-title">${esc(t.title)}</div>
+        <div class="detail-sub">
+          <span>${esc(t.category)}</span><span>·</span>
+          <span>${effectiveVariables(t).filter((v) => v.type !== "derived").length} 个变量</span><span>·</span>
+          <span>v${t.version}</span><span>·</span>
+          <span>${esc(t.updated)} 更新</span>
+          ${(t.tags || []).map((x) => `<span class="tag">${esc(x)}</span>`).join("")}
+        </div>
+      </div>
+      <div class="detail-actions">
+        <button class="icon-btn" id="btn-fav" title="收藏">${t.favorite ? "★ 已收藏" : "☆ 收藏"}</button>
+        <button class="icon-btn" id="btn-dup" title="另存为">另存为</button>
+        <button class="icon-btn" id="btn-export" title="导出">导出</button>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab ${state.tab === "fill" ? "active" : ""}" data-tab="fill">填写<span class="n">${cache.missing.length ? cache.missing.length + " 待填" : "已完整"}</span></button>
+      <button class="tab ${state.tab === "preview" ? "active" : ""}" data-tab="preview">预览</button>
+      <button class="tab ${state.tab === "edit" ? "active" : ""}" data-tab="edit">编辑</button>
+      <button class="tab ${state.tab === "history" ? "active" : ""}" data-tab="history">历史<span class="n">${(t.versions || []).length}</span></button>
+    </div>`;
+}
+
+function fieldHtml(t, v) {
+  const val = t.values[v.key];
+  const error = v.required && (val === undefined || String(val).trim() === "");
+  const req = v.required ? '<em class="req">*</em>' : "";
+  const hint = v.help ? `<span class="hint">${esc(v.help)}</span>` : "";
+  const ph = v.placeholder ? `placeholder="${esc(v.placeholder)}"` : "";
+  let control = "";
+  if (v.type === "select") {
+    control = `<select class="select" data-key="${esc(v.key)}">
+      ${(v.options || []).map((o) => `<option value="${esc(o)}" ${String(val) === String(o) ? "selected" : ""}>${esc(o)}</option>`).join("")}
+    </select>`;
+  } else if (v.type === "textarea") {
+    control = `<textarea class="textarea" data-key="${esc(v.key)}" ${ph}>${esc(val == null ? "" : val)}</textarea>`;
+  } else if (v.type === "checkbox") {
+    control = `<label class="check"><input type="checkbox" data-key="${esc(v.key)}" ${truthy(val) ? "checked" : ""} /> ${esc(v.label)}</label>`;
+  } else if (v.type === "derived") {
+    const shown = v.key === "amount_cn" ? (t.values.amount ? rmb(t.values.amount) : "") : "";
+    control = `<div class="derived-box ${shown ? "" : "empty"}">${shown ? esc(shown) : "填写金额后自动生成"}</div>`;
+  } else {
+    const type = v.type === "number" || v.type === "currency" ? "number" : v.type === "date" ? "date" : "text";
+    control = `<input class="input" type="${type}" data-key="${esc(v.key)}" value="${esc(val == null ? "" : val)}" ${ph} ${v.type === "currency" ? 'inputmode="decimal"' : ""} />`;
+  }
+  const isCheck = v.type === "checkbox";
+  return `<div class="field ${isCheck ? "checkfield" : ""} ${error ? "has-error" : ""}">
+    ${isCheck ? "" : `<label>${esc(v.label)}${req}${hint}</label>`}
+    ${control}
+  </div>`;
+}
+
+function renderFill() {
+  const t = activeTemplate();
+  const groups = [];
+  for (const v of effectiveVariables(t)) {
+    const g = v.group || "基本信息";
+    let bucket = groups.find((x) => x.name === g);
+    if (!bucket) { bucket = { name: g, items: [] }; groups.push(bucket); }
+    bucket.items.push(v);
+  }
+  const html = groups.map((g) => `
+    <div class="group-title">${esc(g.name)}</div>
+    <div class="form-grid">${g.items.map((v) => fieldHtml(t, v)).join("")}</div>
+  `).join("");
+  $("#detail-body").innerHTML = `<div class="detail-scroll"><div id="fill-root">${html}</div></div><div class="detail-foot" id="fill-foot"></div>`;
+  renderStats();
+}
+
+function renderStats() {
+  const t = activeTemplate();
+  const s = statsOf(t);
+  const foot = $("#fill-foot");
+  if (!foot) return;
+  foot.innerHTML = `
+    <div class="stats">
+      ${s.missing.length ? `<span class="warn">未填 <b>${s.missing.length}</b> 项</span>` : `<span style="color:#3f7d1c">已完整</span>`}
+      <span class="dot-sep">·</span><span><b>${s.chars.toLocaleString()}</b> 字</span>
+      <span class="dot-sep">·</span><span>约 <b>${s.tokens.toLocaleString()}</b> tokens</span>
+      ${s.chars > 8000 ? '<span class="warn">（偏长）</span>' : ""}
+    </div>
+    <div class="foot-actions">
+      <button class="btn" id="btn-preview">预览</button>
+      <button class="btn primary" id="btn-copy">复制<kbd>Ctrl+↵</kbd></button>
+    </div>`;
+}
+
+function renderPreview() {
+  const t = activeTemplate();
+  const r = renderHtml(t, t.values);
+  $("#detail-body").innerHTML = `
+    <div class="detail-scroll">
+      <div class="preview-wrap">
+        <div class="preview-bar">
+          <span>渲染结果（只读）</span>
+          <span class="legend">
+            <i><span class="swatch val"></span>已填值</i>
+            <i><span class="swatch miss"></span>待填写</i>
+          </span>
+        </div>
+        <pre class="preview" id="preview-pre">${r.html}</pre>
+      </div>
+    </div>
+    <div class="detail-foot">
+      <div class="stats">
+        ${r.missing.length ? `<span class="warn">${r.missing.length} 项待填写</span>` : `<span style="color:#3f7d1c">可以复制</span>`}
+        <span class="dot-sep">·</span><span>${[...renderTemplate(t, t.values).text].length.toLocaleString()} 字</span>
+      </div>
+      <div class="foot-actions">
+        <button class="btn" id="btn-back-fill">返回填写</button>
+        <button class="btn primary" id="btn-copy2">复制</button>
+      </div>
+    </div>`;
+}
+
+function editorMeta(t) {
+  const mainNames = collectVarNames(t.content);
+  const snipNames = [];
+  for (const m of t.content.matchAll(/\{\{>\s*([a-z0-9_-]+)\s*\}\}/gi)) {
+    const sn = SNIPPETS[m[1]];
+    if (!sn) continue;
+    for (const n of collectVarNames(sn.content)) {
+      if (!mainNames.includes(n) && !snipNames.includes(n)) snipNames.push(n);
+    }
+  }
+  const names = [...mainNames, ...snipNames];
+  const ifOpen = (t.content.match(/\{\{#if\b/g) || []).length;
+  const ifClose = (t.content.match(/\{\{\/if\}\}/g) || []).length;
+  const snippetRefs = [...t.content.matchAll(/\{\{>\s*([a-z0-9_-]+)\s*\}\}/gi)].map((m) => m[1]);
+  const missingSnips = snippetRefs.filter((k) => !SNIPPETS[k]);
+  const bad = ifOpen !== ifClose || missingSnips.length > 0;
+  const parts = [];
+  if (ifOpen !== ifClose) parts.push(`条件块未闭合（${ifOpen} 开 / ${ifClose} 闭）`);
+  if (missingSnips.length) parts.push("片段不存在：" + missingSnips.join("、"));
+  const lintText = bad ? `✕ ${parts.join(" · ")}` : `✓ 语法正常 · ${names.length} 个变量 · ${snippetRefs.length} 个片段引用`;
+  const varsHtml = names.map((k) => {
+    const meta = getVar(t, k);
+    const fromSnippet = !mainNames.includes(k);
+    return `<div class="var-item">
+      <div class="k">{{${esc(k)}}}</div>
+      <div class="l">
+        <span class="pill">${meta ? esc(meta.type) : "未定义"}</span>
+        ${meta && meta.required ? '<span class="pill req">必填</span>' : ""}
+        ${fromSnippet ? '<span class="pill unused">片段</span>' : ""}
+        ${!meta ? '<span class="pill unused">自动创建</span>' : ""}
+        <span>${meta ? esc(meta.label) : "表单标签待设置"}</span>
+      </div>
+    </div>`;
+  }).join("") || '<div class="empty" style="padding:18px 6px">还没有变量，输入 {{ }} 试试</div>';
+  return { names, bad, lintText, varsHtml };
+}
+
+function renderEditor() {
+  const t = activeTemplate();
+  const meta = editorMeta(t);
+  $("#detail-body").innerHTML = `
+    <div class="detail-scroll">
+      <div class="editor-wrap">
+        <div class="editor-main">
+          <div class="editor-tools">
+            <button class="mini-btn" data-ins="var">＋ 插入变量</button>
+            <button class="mini-btn" data-ins="snip">＋ 插入片段</button>
+            <button class="mini-btn" data-ins="if">＋ 条件块</button>
+            <button class="mini-btn" data-ins="skeleton">插入合同骨架</button>
+            <button class="mini-btn" id="btn-save">保存（生成 v${t.version + 1}）</button>
+          </div>
+          <div class="lint ${meta.bad ? "bad" : "ok"}" id="editor-lint">${meta.lintText}</div>
+          <textarea class="src" id="editor-src" spellcheck="false">${esc(t.content)}</textarea>
+        </div>
+        <div class="var-panel">
+          <h4>变量清单 <span id="var-count">${meta.names.length}</span></h4>
+          <div class="var-list" id="var-list">${meta.varsHtml}</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function refreshEditorMeta(t) {
+  const meta = editorMeta(t);
+  const lint = $("#editor-lint");
+  if (lint) {
+    lint.className = `lint ${meta.bad ? "bad" : "ok"}`;
+    lint.textContent = meta.lintText;
+  }
+  const list = $("#var-list");
+  if (list) list.innerHTML = meta.varsHtml;
+  const count = $("#var-count");
+  if (count) count.textContent = String(meta.names.length);
+}
+
+function renderHistory() {
+  const t = activeTemplate();
+  const rows = (t.versions || []).map((v, i) => `
+    <div class="ver ${i === 0 ? "current" : ""}">
+      <div class="ver-head">
+        <span class="ver-no">v${v.v}</span>
+        ${i === 0 ? '<span class="pill" style="background:rgba(255,154,60,.14);color:#8a5a2a">当前</span>' : ""}
+        <span class="ver-date">${esc(v.date)}</span>
+        <span class="stars">${"★".repeat(v.rating || 0)}${"☆".repeat(5 - (v.rating || 0))}</span>
+        <span class="ver-actions">
+          <button class="mini-btn" data-diff="${v.v}">对比</button>
+          <button class="mini-btn" data-restore="${v.v}">恢复</button>
+        </span>
+      </div>
+      <div class="ver-note">${esc(v.note)}</div>
+    </div>`).join("");
+  $("#detail-body").innerHTML = `
+    <div class="detail-scroll">
+      <div style="max-width:720px">
+        <div style="color:var(--muted);font-size:11.5px;margin-bottom:10px">每次保存自动生成快照；内容无变化不重复记录；最多保留 50 条。</div>
+        ${rows}
+        <div style="color:var(--muted-2);font-size:11px;margin-top:14px">恢复不会删除历史，而是生成一个新版本，可随时再退回。</div>
+      </div>
+    </div>`;
+}
+
+function renderBody() {
+  if (state.tab === "fill") renderFill();
+  else if (state.tab === "preview") renderPreview();
+  else if (state.tab === "edit") renderEditor();
+  else renderHistory();
+}
+
+function render() {
+  renderCats();
+  renderList();
+  renderHead();
+  renderBody();
+}
+
+/* ────────────────────────────────────────────────
+   交互
+   ──────────────────────────────────────────────── */
+document.addEventListener("click", (e) => {
+  const nav = e.target.closest("[data-nav]");
+  if (nav) {
+    if (nav.dataset.nav !== "模板库") toast(`「${nav.dataset.nav}」不在本原型范围内`);
+    return;
+  }
+
+  const cat = e.target.closest("[data-cat]");
+  if (cat) { state.cat = cat.dataset.cat; renderCats(); renderList(); return; }
+
+  const tpl = e.target.closest("[data-id]");
+  if (tpl) { state.activeId = tpl.dataset.id; state.tab = "fill"; render(); return; }
+
+  const tab = e.target.closest("[data-tab]");
+  if (tab) { state.tab = tab.dataset.tab; renderHead(); renderBody(); return; }
+
+  if (e.target.closest("#btn-fav")) {
+    const t = activeTemplate(); t.favorite = !t.favorite;
+    render(); toast(t.favorite ? "已收藏" : "已取消收藏"); return;
+  }
+  if (e.target.closest("#btn-dup")) { toast("已另存为「" + activeTemplate().title + " 副本」"); return; }
+  if (e.target.closest("#btn-export")) { toast("已导出 Markdown（演示）"); return; }
+  if (e.target.closest("#btn-new")) { toast("新建模板（演示）"); return; }
+  if (e.target.closest("#cat-add")) { toast("新建分类（演示）"); return; }
+  if (e.target.closest("#btn-preview") || e.target.closest("#btn-back-fill")) {
+    state.tab = state.tab === "preview" ? "fill" : "preview";
+    renderHead(); renderBody(); return;
+  }
+  if (e.target.closest("#btn-copy") || e.target.closest("#btn-copy2")) { copyPrompt(); return; }
+
+  if (e.target.closest("#btn-save")) {
+    const t = activeTemplate();
+    t.version += 1;
+    t.updated = "刚刚";
+    t.versions = [{ v: t.version, date: "刚刚", note: "手动保存", rating: 0 }, ...(t.versions || [])];
+    renderHead(); renderBody(); toast(`已保存 v${t.version}（演示）`); return;
+  }
+
+  const ins = e.target.closest("[data-ins]");
+  if (ins) {
+    const ta = $("#editor-src");
+    const t = activeTemplate();
+    const map = {
+      var: "{{new_variable}}",
+      snip: "{{> clause_breach}}",
+      if: "{{#if has_option}}\n\n{{/if}}",
+      skeleton: "# 角色\n你是一名……\n\n# 任务\n……\n\n# 输入\n{{input}}\n\n# 输出要求\n1. ……"
+    };
+    const text = map[ins.dataset.ins] || "";
+    if (ta) {
+      const start = ta.selectionStart || 0;
+      ta.value = ta.value.slice(0, start) + text + ta.value.slice(ta.selectionEnd || start);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + text.length;
+      t.content = ta.value;
+      refreshEditorMeta(t);
+    }
+    return;
+  }
+
+  const diff = e.target.closest("[data-diff]");
+  if (diff) { toast(`v${diff.dataset.diff} 与当前版本的差异（演示）`); return; }
+  const restore = e.target.closest("[data-restore]");
+  if (restore) { toast(`已恢复 v${restore.dataset.restore} 的内容（演示，未覆盖）`); return; }
+
+  if (e.target.closest("#btn-notes")) { $("#drawer").classList.add("open"); return; }
+  if (e.target.closest("#drawer-close")) { $("#drawer").classList.remove("open"); return; }
+  if (e.target.closest("#btn-help")) { toast("选择模板 → 填字段 → Ctrl+Enter 复制，粘贴到任意 AI"); return; }
+});
+
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "search") {
+    state.keyword = el.value;
+    renderList();
+    return;
+  }
+  if (el.id === "editor-src") {
+    const t = activeTemplate();
+    t.content = el.value;
+    refreshEditorMeta(t);
+    return;
+  }
+  if (el.dataset && el.dataset.key) {
+    const t = activeTemplate();
+    if (el.type === "checkbox") return;
+    t.values[el.dataset.key] = el.value;
+    renderStats();
+    if (state.tab === "preview") renderPreview();
+  }
+});
+
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "fav-only") {
+    state.favOnly = el.checked;
+    renderList();
+    return;
+  }
+  if (el.dataset && el.dataset.key && (el.type === "checkbox" || el.tagName === "SELECT")) {
+    const t = activeTemplate();
+    t.values[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value;
+    renderStats();
+    if (state.tab === "preview") renderPreview();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    $("#drawer").classList.remove("open");
+    if (document.activeElement === $("#search")) { $("#search").value = ""; state.keyword = ""; renderList(); }
+  }
+  if (e.key === "/" && document.activeElement === document.body) {
+    e.preventDefault(); $("#search").focus();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    e.preventDefault(); copyPrompt();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s" && state.tab === "edit") {
+    e.preventDefault(); $("#btn-save")?.click();
+  }
+});
+
+async function copyPrompt() {
+  const t = activeTemplate();
+  const r = renderTemplate(t, t.values, { markers: false });
+  const chars = [...r.text].length;
+  try {
+    await navigator.clipboard.writeText(r.text);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = r.text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); } catch {}
+    document.body.removeChild(ta);
+  }
+  t.used = "刚刚";
+  toast(r.missing.length
+    ? `已复制 ${chars} 字 · 仍有 ${r.missing.length} 项待填写`
+    : `已复制 ${chars} 字 · ${effectiveVariables(t).filter((v) => v.type !== "derived").length} 个变量`);
+  renderList();
+}
+
+/* 初始化：填入默认值 */
+for (const t of TEMPLATES) {
+  t.values = t.values || {};
+  for (const v of t.variables || []) {
+    if (v.default !== undefined && (t.values[v.key] === undefined || t.values[v.key] === "")) {
+      t.values[v.key] = v.default;
+    }
+  }
+}
+
+/* 支持 URL 参数直达，便于截图/评审：?id=nda&tab=preview */
+const params = new URLSearchParams(location.search);
+if (params.get("tab") && ["fill", "preview", "edit", "history"].includes(params.get("tab"))) {
+  state.tab = params.get("tab");
+}
+if (params.get("id") && TEMPLATES.some((t) => t.id === params.get("id"))) {
+  state.activeId = params.get("id");
+}
+
+render();
+</script>
+</body>
+</html>

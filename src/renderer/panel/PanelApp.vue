@@ -13,7 +13,9 @@ import PanelVault from './views/PanelVault.vue'
 import PanelMessages from './views/PanelMessages.vue'
 import TaskTrackView from './views/TaskTrackView.vue'
 import PanelLauncher from './views/PanelLauncher.vue'
+import PanelPrompts from './views/PanelPrompts.vue'
 import PanelApi from './views/PanelApi.vue'
+import PanelMcp from './views/PanelMcp.vue'
 import PanelSettings from './views/PanelSettings.vue'
 
 const tab = ref<PanelTab>('clipboard')
@@ -29,7 +31,9 @@ const pages: Record<PanelTab, unknown> = {
   messages: PanelMessages,
   tasks: TaskTrackView,
   launcher: PanelLauncher,
+  prompts: PanelPrompts,
   api: PanelApi,
+  mcp: PanelMcp,
   settings: PanelSettings
 }
 const currentPage = shallowRef(pages.clipboard)
@@ -40,7 +44,9 @@ const titles: Record<PanelTab, string> = {
   messages: '消息中心',
   tasks: '任务追踪',
   launcher: '启动中心',
+  prompts: '模板库',
   api: 'API 配置',
+  mcp: 'AI 接入（MCP）',
   settings: '设置'
 }
 
@@ -120,10 +126,16 @@ onUnmounted(() => {
       <button class="nav-item" :class="{ active: tab === 'launcher' }" @click="switchTab('launcher')">
         <span class="icon">⚡</span>启动中心
       </button>
+      <button class="nav-item" :class="{ active: tab === 'prompts' }" @click="switchTab('prompts')">
+        <span class="icon">📝</span>模板库
+      </button>
 
       <div class="nav-label">系统</div>
       <button class="nav-item" :class="{ active: tab === 'api' }" @click="switchTab('api')">
         <span class="icon">🔌</span>API 配置
+      </button>
+      <button class="nav-item" :class="{ active: tab === 'mcp' }" @click="switchTab('mcp')">
+        <span class="icon">🤖</span>AI 接入
       </button>
       <button class="nav-item" :class="{ active: tab === 'settings' }" @click="switchTab('settings')">
         <span class="icon">⚙️</span>设置

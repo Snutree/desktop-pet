@@ -79,6 +79,8 @@ export interface AppSettings {
   auto_start: boolean
   hotkey_screenshot: string
   hotkey_panel: string
+  /** 模板库快捷键（打开控制板并直达模板库） */
+  hotkey_prompt: string
   /** 默认导出格式（设置页配置；导出时可临时切换） */
   export_format: 'html' | 'pdf'
 }
@@ -123,6 +125,8 @@ export interface TaskRecord {
   status_color: string
   created_at: number
   updated_at: number
+  /** 乐观锁版本号：字段/状态每变更一次 +1（进度备注不改变它） */
+  rev: number
 }
 
 /** 任务进度备注（对应 task_progress_logs 表行 + 状态快照） */

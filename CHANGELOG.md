@@ -1,5 +1,54 @@
-# 更新日志 / Changelog
+﻿# 更新日志 / Changelog
 
+## 1.2.0 — 2026-12-26
+
+### 新增：模板库
+
+- **模板库**：把常用提示词做成带变量的模板，填写后一键复制给任意 AI。支持分类、搜索、收藏、标签。
+- **变量表单**：文本/多行/下拉/日期/数字/金额/勾选/派生（金额自动人民币大写）；记住上次填写。
+- **条款片段库**：违约责任、保密、争议解决等片段用 `{{> key}}` 引用，改一处所有模板生效；被引用时删除保护。
+- **条件段落**：`{{#if 变量}}…{{else}}…{{/if}}`，可选条款不再手工删。
+- **预览与临时编辑**：已填值/待填写高亮；可在预览上临时改字，只影响本次复制。
+- **版本历史**：保存自动快照，可恢复、标记好用；最多 50 条。
+- **导入导出**：JSON 模板包（模板 + 片段），按名称/key 去重导入。
+- **快捷键**：`Ctrl+Shift+P` 打开控制板并直达模板库；设置页可改键。
+- **隐私选项**：设置页可关闭"模板复制写入剪贴板历史"。
+
+### 新增：AI 接入（MCP）
+
+- **本地 MCP 服务**：控制板新增「AI 接入」页。启用后在本机 `127.0.0.1:8765/mcp` 提供 Streamable HTTP MCP（可改端口），豆包、Dify 等支持 MCP 的客户端可以接入。
+- **按客户端授权**：每个 AI 客户端独立 Token（只存 SHA-256 哈希）+ 十项可单独勾选的权限：`tasks:read` / `tasks:write`、`launcher:read` / `launcher:write`、`prompts:read` / `prompts:write`、`vault:search` / `vault:copy`、`api:read` / `api:write`；写权限自动包含对应读权限；可随时调整权限、重置 Token、删除客户端。
+- **任务全生命周期工具**：`task_list` / `task_get` / `task_statuses_list` / `task_create` / `task_update` / `task_set_status` / `task_add_log` / `task_delete`。
+- **启动中心 MCP**：`launcher_groups_list` / `launcher_list` / `launcher_get`，分组新建 / 重命名 / 删除，启动项新建 / 修改 / 删除，以及真实启动程序的 `launcher_run`（等同双击，管理员启动会触发 UAC；不参与幂等重放）。
+- **模板库 MCP**：分类 / 模板 / 片段列表、`prompt_get`、`prompt_render`（按变量渲染，不写剪贴板）、模板新建 / 更新（自动版本快照）/ 删除 / 复制、版本列表与恢复、片段保存 / 删除（被引用时拒绝）。
+- **API 配置 MCP**：`api_status`、`api_connectors_list`、`api_connector_create` / `update` / `delete`；修改后立即重启轮询器。连接器 token、请求头值、请求体内容只写不读，接口返回和审计都不会回显。
+- **乐观锁与并发**：任务带 `rev` 版本号，`task_update` / `task_set_status` / `task_delete` 必须带 `expected_rev`，冲突返回 `VERSION_CONFLICT` + 最新任务；多个 AI 可同时更新不同任务，`task_add_log` 并发追加不会互相冲突；写工具支持 `request_id` 幂等键。
+- **密码本只复制不明文返回**：`vault_search` 只返回名称 / 分类 / 账号 / 网址等元信息；`vault_copy` 由主进程复制密码或账号到系统剪贴板，30 秒自动清空（若剪贴板未被改写），模型只得到“已复制”结果，拿不到明文。密码本锁定时返回 `VAULT_LOCKED`。复制内容不会写入剪贴板历史（界面上的密码本复制也一起修复）。
+- **调用审计**：记录客户端、工具名、request_id、成功/失败和动作摘要（保留最近 500 条），不记录密码或剪贴板内容。
+
+### 改进
+
+- **界面间距**：剪贴板历史 / 收藏、启动中心、模板库页面统一页面留白（14 / 22 / 20px）；左侧目录 / 分组 / 分类的标题与列表间距加大，内容不再贴边。
+- **剪贴板历史列表**：只拉取摘要（文本前 201 字）并且首屏只渲染 50 条，点「显示更多」再增量挂载；新记录增量置顶，不再每次复制都重拉 300 条并整页重渲染；控制板隐藏期间暂停刷新。
+- **剪贴板轮询**：Windows 下用 `GetClipboardSequenceNumber()` 检测变化，序列号未变不再执行 `readImage/getBitmap/readText`；不可用时自动降级为内容签名轮询。
+- **历史查询走索引**：同日去重、按日期查询 / 清空、过期清理改为本地日期毫秒边界比较，并使用 `clip_history(content_hash, created_at)` 复合索引。
+
+### 数据库
+
+- schema v6 → v7：模板 / 分类 / 版本 / 片段 / 填写缓存 / 双方档案表。
+- schema v7 → v8：`clip_history(content_hash, created_at)` 复合索引。
+- schema v8 → v9：`tasks.rev`（默认 1）；新增 `mcp_clients` / `mcp_audit` / `mcp_idempotency` 表。
+- 每次迁移前自动备份（最多保留 3 份）；打开数据库时设置 `busy_timeout = 5000`，降低多个客户端 / 界面同时写库时的短暂锁冲突。
+
+### 依赖
+
+- 新增运行时依赖：`@modelcontextprotocol/sdk`、`zod`（MCP 服务与工具参数校验）、`koffi`（Windows 剪贴板序列号）。
+
+### 测试
+
+- 新增 `npm run test:prompt`（共享模板引擎单测）。
+- MCP 端到端（官方 SDK 客户端）：38 个工具按权限过滤；3 客户端并发任务更新 / 冲突 / 幂等；密码复制不返回明文、30 秒清空且不进剪贴板历史；启动项真实运行；模板渲染 / 版本恢复；API 配置 poll / webhook 与密钥隐藏。
+- `npm run typecheck`、`npm run build` 通过。
 ## 1.1.1 — 2026-11-08
 
 ### 改进

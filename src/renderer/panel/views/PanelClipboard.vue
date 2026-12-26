@@ -88,5 +88,7 @@ const tab = ref<Tab>('history')
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* 与顶部「历史 / 收藏」标签拉开距离，并让内容与标签左对齐 */
+  padding: 14px 22px 22px;
 }
 </style>

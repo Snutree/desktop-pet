@@ -1,9 +1,10 @@
 /**
  * 全局快捷键模块（阶段 7）
  *
- * 两个快捷键：
+ * 三个快捷键：
  *  - hotkey.screenshot（默认 Ctrl+Shift+S）：唤起截图
  *  - hotkey.panel（默认 Ctrl+Shift+V）：显示 / 隐藏主窗口
+ *  - hotkey.prompt（默认 Ctrl+Shift+P）：打开控制板并直达模板库
  *
  * 设计要点：
  *  - 注册失败的快捷键（被其他程序占用）输出警告，不阻断其他快捷键
@@ -15,26 +16,30 @@ import {
   getSetting,
   setSetting,
   DEFAULT_HOTKEY_SCREENSHOT,
-  DEFAULT_HOTKEY_PANEL
+  DEFAULT_HOTKEY_PANEL,
+  DEFAULT_HOTKEY_PROMPT
 } from '../storage/settings'
 
-export type HotkeyKind = 'screenshot' | 'panel'
+export type HotkeyKind = 'screenshot' | 'panel' | 'prompt'
 
 const KIND_SETTING_KEY: Record<HotkeyKind, string> = {
   screenshot: 'hotkey.screenshot',
-  panel: 'hotkey.panel'
+  panel: 'hotkey.panel',
+  prompt: 'hotkey.prompt'
 }
 
 const DEFAULT_ACCELERATOR: Record<HotkeyKind, string> = {
   screenshot: DEFAULT_HOTKEY_SCREENSHOT,
-  panel: DEFAULT_HOTKEY_PANEL
+  panel: DEFAULT_HOTKEY_PANEL,
+  prompt: DEFAULT_HOTKEY_PROMPT
 }
 
 /** 当前已注册的快捷键（从设置读取，未设置用默认） */
 export function getCurrentAccelerators(): Record<HotkeyKind, string> {
   return {
     screenshot: getSetting(KIND_SETTING_KEY.screenshot) ?? DEFAULT_ACCELERATOR.screenshot,
-    panel: getSetting(KIND_SETTING_KEY.panel) ?? DEFAULT_ACCELERATOR.panel
+    panel: getSetting(KIND_SETTING_KEY.panel) ?? DEFAULT_ACCELERATOR.panel,
+    prompt: getSetting(KIND_SETTING_KEY.prompt) ?? DEFAULT_ACCELERATOR.prompt
   }
 }
 
@@ -48,12 +53,13 @@ let handlers: Partial<Record<HotkeyKind, () => void>> = {}
 export function registerGlobalHotkeys(opts: {
   onScreenshot: () => void
   onTogglePanel: () => void
+  onOpenPrompt: () => void
 }): void {
-  handlers = { screenshot: opts.onScreenshot, panel: opts.onTogglePanel }
+  handlers = { screenshot: opts.onScreenshot, panel: opts.onTogglePanel, prompt: opts.onOpenPrompt }
   unregisterGlobalHotkeys()
 
   const acc = getCurrentAccelerators()
-  for (const kind of ['screenshot', 'panel'] as HotkeyKind[]) {
+  for (const kind of ['screenshot', 'panel', 'prompt'] as HotkeyKind[]) {
     const accelerator = acc[kind]
     const ok = globalShortcut.register(accelerator, () => handlers[kind]?.())
     if (ok) {

@@ -153,7 +153,7 @@ function renameable(item: CategoryNavItem): boolean {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
   border-right: 1px solid var(--border, rgba(0, 0, 0, 0.08));
   padding-right: 12px;
   height: 100%;
@@ -161,7 +161,10 @@ function renameable(item: CategoryNavItem): boolean {
 }
 
 .cnav-title {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  padding: 0 8px;
   color: var(--text-secondary, var(--text2, #6b7280));
   letter-spacing: 1px;
 }
@@ -172,7 +175,7 @@ function renameable(item: CategoryNavItem): boolean {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .cnav-item {

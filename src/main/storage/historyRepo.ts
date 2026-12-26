@@ -5,6 +5,9 @@
 import { getDb } from './db'
 import { deleteImageFiles } from './imageStore'
 
+/** 列表只给渲染层传预览文本，避免把大段剪贴内容经 IPC 全量送过去 */
+const LIST_PREVIEW_CHARS = 200
+
 /** 剪贴板记录（对应 clip_history 表行，渲染进程共享此类型） */
 export interface ClipRecord {
   id: number
@@ -33,19 +36,45 @@ export interface NewClipInput {
   sourceApp?: string | null
 }
 
+/** 本地日期（yyyy-MM-dd）的起点与次日零点，按本地时区计算（兼容夏令时） */
+function localDayBounds(ts: number): { start: number; end: number } {
+  const d = new Date(ts)
+  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime()
+  return { start, end }
+}
+
+/** yyyy-MM-dd → 本地日期 [00:00, 次日 00:00) 的毫秒范围；非法日期返回 null */
+function parseLocalDateRange(dateStr: string): { start: number; end: number } | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr)
+  if (!m) return null
+  const y = Number(m[1])
+  const mo = Number(m[2]) - 1
+  const d = Number(m[3])
+  const startDate = new Date(y, mo, d)
+  if (startDate.getFullYear() !== y || startDate.getMonth() !== mo || startDate.getDate() !== d) {
+    return null
+  }
+  return {
+    start: startDate.getTime(),
+    end: new Date(y, mo, d + 1).getTime()
+  }
+}
+
 /**
  * 同日去重查询：同 hash 当天（本地日期）是否已有记录
- * date(created_at/1000,'unixepoch','localtime') → 毫秒时间戳转本地日期
+ * 用本地日期的毫秒边界比较 created_at（而不是把 date() 套在列上），可走索引。
  */
 export function findSameDayClip(contentHash: string): { id: number } | undefined {
+  const { start, end } = localDayBounds(Date.now())
   return getDb()
     .prepare(
       `SELECT id FROM clip_history
        WHERE content_hash = ?
-         AND date(created_at / 1000, 'unixepoch', 'localtime') = date('now', 'localtime')
+         AND created_at >= ? AND created_at < ?
        LIMIT 1`
     )
-    .get(contentHash) as { id: number } | undefined
+    .get(contentHash, start, end) as { id: number } | undefined
 }
 
 /** 插入新记录，返回完整行 */
@@ -101,6 +130,24 @@ export function listClips(limit = 100): ClipRecord[] {
 }
 
 /**
+ * 历史列表用摘要：与 listClips 同一排序，但 text_content 只截取前 201 个字符
+ * （前端用 200 字预览 + 省略号显示）。复制/导出仍按 id 从数据库读取全文。
+ */
+export function listClipSummaries(limit = 100): ClipRecord[] {
+  const safeLimit = Math.max(1, Math.min(1000, Math.floor(limit) || 100))
+  return getDb()
+    .prepare(
+      `SELECT id, content_type, substr(text_content, 1, ?) AS text_content,
+              image_path, thumbnail_path, image_width, image_height, content_hash,
+              is_favorite, source_app, created_at, updated_at
+       FROM clip_history
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`
+    )
+    .all(LIST_PREVIEW_CHARS + 1, safeLimit) as ClipRecord[]
+}
+
+/**
  * 删除单条历史记录（含对应图片文件）。
  * 返回是否删除成功。
  */
@@ -120,18 +167,21 @@ export function deleteClip(id: number): boolean {
  * 返回删除条数。
  */
 export function clearClipsByDate(dateStr: string): number {
-  const rows = getDb()
+  const range = parseLocalDateRange(dateStr)
+  if (!range) return 0
+  const db = getDb()
+  const rows = db
     .prepare(
-      `SELECT * FROM clip_history
-       WHERE date(created_at / 1000, 'unixepoch', 'localtime') = ? AND is_favorite = 0`
+      `SELECT id, image_path, thumbnail_path FROM clip_history
+       WHERE created_at >= ? AND created_at < ? AND is_favorite = 0`
     )
-    .all(dateStr) as ClipRecord[]
-  const info = getDb()
+    .all(range.start, range.end) as ClipRecord[]
+  const info = db
     .prepare(
       `DELETE FROM clip_history
-       WHERE date(created_at / 1000, 'unixepoch', 'localtime') = ? AND is_favorite = 0`
+       WHERE created_at >= ? AND created_at < ? AND is_favorite = 0`
     )
-    .run(dateStr)
+    .run(range.start, range.end)
   for (const r of rows) {
     deleteImageFiles(r.image_path, r.thumbnail_path)
   }
@@ -145,17 +195,20 @@ export function clearClipsByDate(dateStr: string): number {
  * 含收藏记录（导出 / 按日期查看时应完整呈现）。
  */
 export function listClipsByDate(dateStr: string): ClipRecord[] {
+  const range = parseLocalDateRange(dateStr)
+  if (!range) return []
   return getDb()
     .prepare(
       `SELECT * FROM clip_history
-       WHERE date(created_at / 1000, 'unixepoch', 'localtime') = ?
+       WHERE created_at >= ? AND created_at < ?
        ORDER BY created_at DESC, id DESC`
     )
-    .all(dateStr) as ClipRecord[]
+    .all(range.start, range.end) as ClipRecord[]
 }
 
 /** 存在剪贴记录的本地日期列表（倒序，最新在前）——日期筛选下拉用 */
 export function getClipDates(): string[] {
+  // 查询计划：SCAN ... USING COVERING INDEX idx_clip_created + TEMP B-TREE DISTINCT
   return (
     getDb()
       .prepare(
@@ -176,22 +229,20 @@ export function getClipDates(): string[] {
  */
 export function clearClipsOlderThan(days: number): number {
   const db = getDb()
-  // cutoffDate = 今天 - (days-1) 天；created_at 日期 < cutoffDate 即过期
-  const daysBefore = `-${Math.max(1, days) - 1} day`
+  // cutoff = 今天往前 days-1 天的本地零点；created_at < cutoff 即过期
+  const now = new Date()
+  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (Math.max(1, days) - 1)).getTime()
   const rows = db
     .prepare(
-      `SELECT * FROM clip_history
-       WHERE is_favorite = 0
-         AND date(created_at / 1000, 'unixepoch', 'localtime') < date('now', 'localtime', ?)`
+      `SELECT id, image_path, thumbnail_path FROM clip_history
+       WHERE is_favorite = 0 AND created_at < ?`
     )
-    .all(daysBefore) as ClipRecord[]
+    .all(cutoff) as ClipRecord[]
   const info = db
     .prepare(
-      `DELETE FROM clip_history
-       WHERE is_favorite = 0
-         AND date(created_at / 1000, 'unixepoch', 'localtime') < date('now', 'localtime', ?)`
+      `DELETE FROM clip_history WHERE is_favorite = 0 AND created_at < ?`
     )
-    .run(daysBefore)
+    .run(cutoff)
   for (const r of rows) {
     deleteImageFiles(r.image_path, r.thumbnail_path)
   }

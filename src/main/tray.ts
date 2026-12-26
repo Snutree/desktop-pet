@@ -26,6 +26,10 @@ export function createTray(): Tray {
       click: () => openPanel('messages')
     },
     {
+      label: '控制板 · 模板库（Ctrl+Shift+P）',
+      click: () => openPanel('prompts')
+    },
+    {
       label: '控制板 · API 配置',
       click: () => openPanel('api')
     },

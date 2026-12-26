@@ -12,6 +12,8 @@ import { app, clipboard, dialog, BrowserWindow, ipcMain } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { Vault, VaultError } from './vault'
+import { hashText } from '../clipboard/hash'
+import { suppressClipboardHash } from '../clipboard/monitor'
 import {
   searchEntries,
   listCategories,
@@ -87,6 +89,8 @@ let autoClearTimer: NodeJS.Timeout | null = null
 let lastCopiedText: string | null = null
 
 export function copyWithAutoClear(text: string): void {
+  // 密码 / 账号不进入剪贴板历史：先给监听模块登记抑制，再写入系统剪贴板
+  suppressClipboardHash(hashText(text))
   clipboard.writeText(text)
   lastCopiedText = text
   if (autoClearTimer) clearTimeout(autoClearTimer)

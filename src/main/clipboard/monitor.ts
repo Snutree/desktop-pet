@@ -2,8 +2,9 @@
  * 剪贴板监听模块（阶段 2）
  *
  * 实现要点：
- *  - Electron 无原生剪贴板事件，采用 250ms 轮询 + 内容签名快速比较：
- *    签名未变 → 跳过（零开销路径）；签名变化 → 全量处理
+ *  - 变化检测：Windows 下读 user32!GetClipboardSequenceNumber()（极轻量），
+ *    序列号没变直接跳过，只有变了才读取剪贴板内容（readImage/getBitmap/readText）。
+ *    序列号不可用时降级为 250ms 内容签名比较（旧逻辑）。
  *  - 类型识别：优先图片（剪贴板同时含图与文本时按图片处理），其次文本
  *  - 同日去重：同 hash 当天已存在 → 仅刷新 created_at（列表置顶），不新增
  *  - 图片：落盘 images/history/yyyy/MM/dd/{uuid}.png + 生成缩略图，DB 只存索引
@@ -11,6 +12,7 @@
  */
 import { clipboard } from 'electron'
 import { hashText, hashImage } from './hash'
+import { getClipboardSequenceNumber } from './windowsSequence'
 import { saveHistoryImage } from '../storage/imageStore'
 import {
   findSameDayClip,
@@ -20,14 +22,31 @@ import {
   type NewClipInput
 } from '../storage/historyRepo'
 
-/** 轮询间隔：250ms 对 CPU/内存占用可忽略（未变化时仅做轻量签名比较） */
+/** 轮询间隔：首选序列号检测，未变化时仅一次极轻量的系统调用 */
 const POLL_INTERVAL_MS = 250
 const EMPTY_SIGNATURE = ''
 
 let timer: NodeJS.Timeout | null = null
 let lastSignature = EMPTY_SIGNATURE
+/** Windows 剪贴板序列号（最近一次已处理的值） */
+let lastSequence: number | null = null
 /** 内容变化回调（模块级存储，供各处理函数调用） */
 let changeHandler: ClipChangeHandler | null = null
+
+/** 主动复制时的历史抑制：hash → 过期时间。模板库复制可不入库。 */
+const suppressedHashes = new Map<string, number>()
+
+/** 让下一次匹配 hash 的文本复制跳过入库（默认 2 秒内有效） */
+export function suppressClipboardHash(hash: string, ttlMs = 2000): void {
+  suppressedHashes.set(hash, Date.now() + Math.max(0, ttlMs))
+}
+
+function consumeSuppressed(hash: string): boolean {
+  const expires = suppressedHashes.get(hash)
+  if (expires == null) return false
+  suppressedHashes.delete(hash)
+  return Date.now() <= expires
+}
 
 /** 内容变化回调：总是携带最终入库记录（新增或刷新置顶） */
 export type ClipChangeHandler = (record: ClipRecord) => void
@@ -48,6 +67,7 @@ export function stopClipboardMonitor(): void {
   }
   changeHandler = null
   lastSignature = EMPTY_SIGNATURE
+  lastSequence = null
 }
 
 /**
@@ -70,11 +90,19 @@ function currentSignature(): string {
   }
 }
 
-/** 单次轮询：签名变化才进入处理流程 */
+/** 单次轮询：变化才进入处理流程 */
 function tick(): void {
-  const signature = currentSignature()
-  if (!signature || signature === lastSignature) return
-  lastSignature = signature
+  const sequence = getClipboardSequenceNumber()
+  if (sequence !== null) {
+    // 首选：轻量序列号，没变化直接返回（不再每 250ms 拷贝整份剪贴板内容）
+    if (sequence === lastSequence) return
+    lastSequence = sequence
+  } else {
+    // 降级：内容签名比较
+    const signature = currentSignature()
+    if (!signature || signature === lastSignature) return
+    lastSignature = signature
+  }
 
   try {
     // 类型识别：剪贴板同时有图片和文本时优先图片
@@ -93,9 +121,11 @@ function tick(): void {
 /** 文本内容处理 */
 function handleText(text: string): void {
   if (!text.trim()) return // 纯空白内容不入库
+  const contentHash = hashText(text)
+  if (consumeSuppressed(contentHash)) return
   const record = upsert({
     contentType: 'text',
-    contentHash: hashText(text),
+    contentHash,
     textContent: text,
     imagePath: null,
     thumbnailPath: null,

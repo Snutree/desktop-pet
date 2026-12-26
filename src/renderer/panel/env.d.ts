@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 
 import type { DataSource, HubMessage, PanelTab } from '../../shared/datahub'
+import type { McpActionResult, McpCreateClientResult, McpScope, McpState } from '../../shared/mcp'
+import type { PromptApi } from '../../preload/api-common'
 import type {
   AppInfo,
   LauncherEntry,
@@ -56,6 +58,16 @@ declare global {
       setTaskStatus(id: number, statusId: number, note?: string): Promise<TaskRecord | null>
       listTaskLogs(taskId: number): Promise<TaskProgressLog[]>
       addTaskLog(taskId: number, note: string): Promise<TaskProgressLog | null>
+      // ── AI 接入（MCP）──
+      mcpState(): Promise<McpState>
+      mcpSetEnabled(enabled: boolean): Promise<McpActionResult>
+      mcpSetPort(port: number): Promise<McpActionResult>
+      mcpCreateClient(name: string, scopes: McpScope[]): Promise<McpCreateClientResult>
+      mcpUpdateScopes(id: string, scopes: McpScope[]): Promise<McpActionResult>
+      mcpRotateToken(id: string): Promise<McpCreateClientResult>
+      mcpDeleteClient(id: string): Promise<McpActionResult>
+      mcpClearAudit(): Promise<McpActionResult>
+      mcpCopyText(text: string): Promise<boolean>
     }
     launcherApi: {
       listGroups(): Promise<LauncherGroup[]>
@@ -85,6 +97,7 @@ declare global {
       }>
       reveal(id: number): Promise<{ ok: boolean }>
     }
+    promptApi: PromptApi
   }
 }
 

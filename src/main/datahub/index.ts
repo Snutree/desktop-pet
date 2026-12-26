@@ -65,6 +65,12 @@ function broadcastStatus(running: boolean): void {
   broadcastToRenderers('panel:status:changed', { port: WEBHOOK_PORT, running })
 }
 
+/** 连接器被其他入口（MCP 工具）修改后：通知界面并重启轮询器 */
+export function refreshDataHubConnectors(): void {
+  broadcastToRenderers('panel:connectors:changed', null)
+  restartPollers(onMessage)
+}
+
 function registerPanelIpc(): void {
   ipcMain.handle('panel:getStatus', () => ({
     port: WEBHOOK_PORT,

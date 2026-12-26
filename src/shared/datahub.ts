@@ -51,4 +51,13 @@ export interface HubMessage {
 }
 
 /** 控制板可切换的页面 */
-export type PanelTab = 'clipboard' | 'vault' | 'messages' | 'tasks' | 'launcher' | 'api' | 'settings'
+export type PanelTab =
+  | 'clipboard'
+  | 'vault'
+  | 'messages'
+  | 'tasks'
+  | 'launcher'
+  | 'prompts'
+  | 'api'
+  | 'mcp'
+  | 'settings'

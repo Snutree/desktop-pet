@@ -12,6 +12,7 @@ declare global {
         path: string
       }>
       listClips(limit?: number): Promise<ClipRecord[]>
+      listClipSummaries(limit?: number): Promise<ClipRecord[]>
       copyClip(id: number): Promise<boolean>
       deleteClip(id: number): Promise<boolean>
       clearByDate(date: string): Promise<number>
@@ -62,7 +63,7 @@ declare global {
       } | null>
       getSettings(): Promise<AppSettings>
       updateHotkey(
-        kind: 'screenshot' | 'panel',
+        kind: 'screenshot' | 'panel' | 'prompt',
         accelerator: string
       ): Promise<{ ok: boolean; error?: string }>
       setAutoStart(enabled: boolean): Promise<boolean>

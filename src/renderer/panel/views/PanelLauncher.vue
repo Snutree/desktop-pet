@@ -478,7 +478,7 @@ onBeforeUnmount(() => {
   gap: 14px;
   height: 100%;
   min-height: 0;
-  padding: 2px 2px 0;
+  padding: 14px 22px 20px;
   box-sizing: border-box;
 }
 
